@@ -58,3 +58,8 @@ ListenLog’s visual language across the **CLI**, **TUI**, and **Web Console** f
    - Live sliders/inputs for `window_secs` and `fuzzy` toggle with instant dry-run preview before applying.
 5. **Export Bay**:
    - Preset cards (**Aurral Single ZIP**, **ListenBrainz / Koito JSONL**, **CSV**, **JSON**) with date-range, source filter, and `min_ms`/`default_ms` controls.
+6. **Artist & Album Detail Views + Rich Context Drawers *(Phase 3b)***:
+   - **Restrained list density**: Flight Log rows and Overview KPI cards stay instrument-dense, showing only subtle square cover/portrait thumbnails (`24px`–`32px`, `1px` hairline frame).
+   - **Rich detail surfaces**: Dedicated Artist & Album pages and the Provenance Inspector drawer display full locally cached cover art / artist portraits, release year, genre/tag chips, concise artist bio, external link badges (MusicBrainz, Wikipedia, Spotify, Last.fm), and similar artists / related releases.
+   - **Degraded & offline states**: Loading, unmatched, or `--offline` entities render a deterministic CAD geometric/monogram placeholder tile (hairline reticle + hash-derived pattern/initials, zero layout shift) and collapsible context panels with a subtle `FETCH` / `OFFLINE` annunciator.
+   - **Manual match correction**: Detail headers expose an unobtrusive override action (paste MBID/URL, custom image URL, or force refresh) so wrong automated matches can be fixed inline.

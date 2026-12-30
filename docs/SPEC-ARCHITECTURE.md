@@ -11,7 +11,8 @@ listenlog-core   (pure domain, normalization, dedupe, streaming codecs, Progress
        │                          │
 listenlog-store-sqlite     listenlog-io
 (rusqlite, migrations,     (multi-ZIP reader/writer, fs discovery,
- queries, dedupe runner)    Last.fm & ListenBrainz/Koito HTTP sync)
+ queries, dedupe runner)    Last.fm & ListenBrainz/Koito HTTP sync,
+                            Phase 3b decentralized media enrichment)
        ▲                          ▲
        └───────────┬──────────────┘
                    │
@@ -328,3 +329,75 @@ Partition `raw_events` by `(artist_norm, track_norm)` and sweep in `(started_at_
 ### CSV / JSON (`--format csv` / `--format json`)
 - **CSV**: UTF-8 with header row `started_at_utc,started_at_iso,ms_played,artist,album,track,primary_source,source_count,spotify_uri,recording_mbid`.
 - **JSON**: JSON array of `CanonicalListen` DTOs.
+
+---
+
+## 7. Decentralized Media & Rich Context Enrichment *(Phase 3b)*
+
+ListenLog provides rich artwork and musical context in the Web Console **without** any centralized ListenLog server (see [ADR 0007](decisions/0007-decentralized-media-enrichment-and-local-cache.md)). All resolution, rate limiting, and caching run locally inside `listenlog_io::media`, shared by `listenlog-server` and `listenlog-cli`.
+
+### Privacy & Local Proxy Boundary
+- **Zero browser CDN leakage**: The Web Console never loads external image URLs directly. All artwork is fetched server-side by `listenlog-server`, validated, cached locally, and served from `/api/v1/media/:hash` with immutable `ETag` / `Cache-Control` headers.
+- **Offline kill-switch**: Enabled by default in `listenlog serve`, with `--offline` (or `LISTENLOG_OFFLINE=1`) suppressing all outbound enrichment requests while continuing to serve already-cached assets.
+
+### Open-First Provider Cascade
+Entities are resolved through an ordered, per-provider rate-limited cascade using unioned external IDs (`artist_mbid`, `release_mbid`, `spotify_uri`, `yt_video_id`) before falling back to normalized text search:
+1. **Tier 1 — Open / CC0 (zero-key)**:
+   - **MusicBrainz + Cover Art Archive**: MBID resolution, release dates, official/Wikipedia/Wikidata URL relations, tags, and pre-sized cover art (`front-250`, `front-500`).
+   - **ListenBrainz Metadata / MBID Mapper / Labs**: Fast text-to-MBID lookup, release metadata, and similar-artist recommendations.
+   - **Wikidata / Wikipedia / Wikimedia Commons**: Artist biographies, external links, and pre-sized portrait thumbnails.
+2. **Tier 2 — Pragmatic Zero-Key Fallbacks** (used when Tier 1 lacks cover art or an artist portrait):
+   - **Spotify oEmbed** (when `spotify_uri` is present) for track/album thumbnails.
+   - **YouTube thumbnails** (when `yt_video_id` is present).
+   - **Deezer public API** for high-coverage artist portraits and album covers (`medium` / `big` variants).
+3. **Tier 3 — Optional BYOK** (activated only when user configures keys in `.env` / env):
+   - **Last.fm** (`LASTFM_API_KEY`, reusing the sync key): Artist bios, top tags/genres, and similar artists.
+   - **Fanart.tv** (`FANARTTV_API_KEY`): High-resolution artist portraits and thumbnails.
+
+### Fetch Cadence & Image Cache
+- **Lazy on-demand + bounded prefetch**: Web Console entity requests enqueue coalesced lookups on a single rate-limited background worker. Optional bounded prefetch warms top/recent entities, and `listenlog enrich` supports explicit CLI batch pre-warming.
+- **Content-addressed sibling `media/` directory**: Cached image bytes live in `<db_dir>/media/<blake3_prefix>/<blake3>.<ext>` alongside `listenlog.sqlite` (keeping the main DB and WAL lean).
+- **No Rust image transcoding**: Upstream pre-sized variants are requested directly, verified by magic bytes (`image/jpeg`, `image/png`, `image/webp`) under a strict per-file size cap (default `2 MiB`), and evicted via LRU when the directory exceeds the configurable disk budget (default `500 MB`). This preserves `< 35 MB` idle RSS and `#![forbid(unsafe_code)]`.
+
+### SQLite Enrichment Tables *(Added via forward-only migration in Phase 3b)*
+Completely decoupled from `raw_events` and `listens` so full deduplication rebuilds never wipe cached media or user overrides:
+
+```sql
+CREATE TABLE media_assets (
+    sha_blake3      TEXT    PRIMARY KEY, -- lowercase 64-char BLAKE3 of image bytes
+    mime_type       TEXT    NOT NULL CHECK (mime_type IN ('image/jpeg', 'image/png', 'image/webp')),
+    byte_size       INTEGER NOT NULL,
+    source_provider TEXT    NOT NULL,
+    source_url      TEXT,
+    fetched_at_utc  INTEGER NOT NULL,
+    last_accessed_utc INTEGER NOT NULL
+);
+
+CREATE TABLE entity_enrichment (
+    entity_kind     TEXT    NOT NULL CHECK (entity_kind IN ('artist', 'album')),
+    artist_norm     TEXT    NOT NULL,
+    album_norm      TEXT    NOT NULL DEFAULT '', -- '' for artist rows
+    status          TEXT    NOT NULL CHECK (status IN ('ok', 'not_found', 'error')),
+    image_hash      TEXT    REFERENCES media_assets(sha_blake3) ON DELETE SET NULL,
+    mbid            TEXT,
+    release_year    INTEGER,
+    bio_summary     TEXT,
+    tags_json       TEXT,   -- JSON array of strings
+    links_json      TEXT,   -- JSON array of { label, url }
+    related_json    TEXT,   -- JSON array of similar artists or related releases
+    source_provider TEXT,
+    fetched_at_utc  INTEGER NOT NULL,
+    expires_at_utc  INTEGER NOT NULL, -- shorter negative-cache TTL for 'not_found'/'error'
+    PRIMARY KEY (entity_kind, artist_norm, album_norm)
+);
+
+CREATE TABLE entity_overrides (
+    entity_kind      TEXT    NOT NULL CHECK (entity_kind IN ('artist', 'album')),
+    artist_norm      TEXT    NOT NULL,
+    album_norm       TEXT    NOT NULL DEFAULT '',
+    pinned_mbid      TEXT,
+    pinned_image_url TEXT,
+    updated_at_utc   INTEGER NOT NULL,
+    PRIMARY KEY (entity_kind, artist_norm, album_norm)
+);
+```

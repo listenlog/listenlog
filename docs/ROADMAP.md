@@ -43,8 +43,8 @@ Goal: Measure real-world dedupe residuals, add opt-in fuzzy matching + durable o
 - [x] `listenlog tui` (`ratatui`): full-DB searchable `Plays`, `Tracks`, `Artists`, `Overview`, and `[d]` Dedupe Manager (`LL-16`)
 - [ ] Optional `--include-podcasts` support for Spotify Extended (deferred P3: `LL-17`)
 
-## Phase 3 — Server, Live Scrobbler & CAD Web Console (`v0.4.0` → `v1.0.0`)
-Goal: Always-on self-hosted hub and flight-instrument web console.
+## Phase 3a — Server, Live Scrobbler & Core CAD Web Console (`v0.4.0`)
+Goal: Always-on self-hosted hub and flight-instrument web console MVP.
 - **`listenlog-server` (`axum`)**:
   - Dedicated single SQLite writer actor + `SQLITE_OPEN_READ_ONLY` read pool + keyset-paginated streaming exports
   - REST + SSE endpoints (`/api/v1/*`) with mandatory bearer auth on non-loopback binds
@@ -53,3 +53,15 @@ Goal: Always-on self-hosted hub and flight-instrument web console.
 - **Web Console (`web/`)**:
   - `Vite` + `TypeScript 7.1` + `TanStack` (Table/Virtual/Query/Router) + `Base UI`
   - CAD / Flight Instrument design system (`DESIGN.md`) consuming `ts-rs` bindings from `web/src/generated/`
+  - Core views: Instrument Deck, Flight Log + Provenance Drawer, Ingest & Sync Bay, Dedupe Workbench, Export Bay
+
+## Phase 3b — Decentralized Media Enrichment & Rich Context (`v0.5.0` → `v1.0.0`)
+Goal: Rich artwork and musical context in the Web Console with zero centralized ListenLog backend and local-first privacy ([ADR 0007](decisions/0007-decentralized-media-enrichment-and-local-cache.md)).
+- **`listenlog-io` (`listenlog_io::media`)**:
+  - Open-first provider cascade (MusicBrainz, Cover Art Archive, ListenBrainz Metadata/MBID Mapper/Similar Artists, Wikidata/Wikipedia) + zero-key fallbacks (Spotify oEmbed, YouTube thumbnails, Deezer) + optional BYOK (`LASTFM_API_KEY`, `FANARTTV_API_KEY`)
+  - Coalesced per-provider rate-limited enrichment worker, magic-byte validation, sibling content-addressed `media/` cache with LRU disk cap
+- **`listenlog-store-sqlite`, `listenlog-server` & `listenlog-cli`**:
+  - Forward-only migration for `media_assets`, `entity_enrichment`, and `entity_overrides`
+  - Local media proxy (`/api/v1/media/:hash`), entity context/refresh/override endpoints, `--offline` toggle, and `listenlog enrich` CLI pre-warmer
+- **Web Console (`web/`)**:
+  - Subtle thumbnails in lists/cards, dedicated Artist & Album detail views, rich Provenance/Entity drawers, deterministic CAD geometric/monogram placeholders, and inline match override controls

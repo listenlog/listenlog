@@ -96,9 +96,10 @@ listenlog auth lastfm [--api-key <KEY>] [--api-secret <SECRET>]
   - `listenlog query sources <LISTEN_ID>` — Provenance audit showing the canonical listen and all contributing `raw_events` (`id`, `source`, timestamps, duration, `match_reason`, `delta_secs`).
 - `listenlog doctor`: Runs `PRAGMA integrity_check`, reports WAL size & `user_version`, and flags orphaned `raw_events` (not present in `listen_sources`) or stale `import_batches` stuck in `running`. Exits `3` on integrity failure.
 
-### `listenlog tui` *(Phase 2)* & `listenlog serve` *(Phase 3)*
+### `listenlog tui` *(Phase 2)*, `listenlog serve` *(Phase 3a)* & `listenlog enrich` *(Phase 3b)*
 - `listenlog tui`: Launch `ratatui` terminal cockpit.
-- `listenlog serve [--bind 127.0.0.1:8787] [--enable-scrobble-api]`: Launch `axum` HTTP/SSE server + embedded CAD web UI.
+- `listenlog serve [--bind 127.0.0.1:8787] [--enable-scrobble-api] [--offline] [--media-cache-dir <PATH>] [--media-cache-max-mb <N>]`: Launch `axum` HTTP/SSE server + embedded CAD web UI. `--offline` (env: `LISTENLOG_OFFLINE=1`) disables outbound media/metadata lookups while continuing to serve cached assets; `--media-cache-max-mb` defaults to `500`.
+- `listenlog enrich [--top-artists <N>] [--top-albums <N>] [--recent-days <N>] [--refresh]`: Batch pre-warm local media & rich context cache via the rate-limited provider cascade (Phase 3b).
 
 ---
 
@@ -122,6 +123,7 @@ Canonical exported types:
 - `TrackAggregate`, `ArtistAggregate`, `ListenProvenance`, `DedupeOverrideEntry`
 - `DoctorReport`
 - `ProgressEvent` (shared by CLI `indicatif` and Phase 3 server SSE)
+- *(Phase 3b)* `EntityEnrichment`, `ArtistContext`, `AlbumContext`, `MediaAssetRef`, `EnrichmentOverride`, `EnrichReport`
 
 Regeneration gate: `cargo test -p listenlog-core --features ts export_bindings`.
 
@@ -142,6 +144,13 @@ Regeneration gate: `cargo test -p listenlog-core --features ts export_bindings`.
 - `GET  /api/v1/jobs/:id/events` — Server-Sent Events stream of `ProgressEvent`.
 - `POST /api/v1/dedupe/preview` & `POST /api/v1/dedupe/apply` — Dry-run & commit dedupe rules.
 - `POST /api/v1/exports` — Keyset-paginated streaming download (Aurral ZIP / ListenBrainz JSONL / CSV).
+
+### Media & Rich Context Endpoints *(Phase 3b)*
+- `GET  /api/v1/media/:hash` — Serve cached image bytes from the local `media/` directory (`ETag`, `Cache-Control: public, max-age=31536000, immutable`; updates LRU `last_accessed_utc`).
+- `GET  /api/v1/entities/artist/:artist_norm` — Return cached `ArtistContext` (portrait `MediaAssetRef`, bio, tags/genres, external links, similar artists, and enrichment status) and enqueue a lazy background lookup on cache miss (unless `--offline`).
+- `GET  /api/v1/entities/album/:artist_norm/:album_norm` — Return cached `AlbumContext` (cover `MediaAssetRef`, release year, tags, links, related releases, and enrichment status) and enqueue a lazy background lookup on cache miss (unless `--offline`).
+- `POST /api/v1/entities/:kind/refresh` — Force re-fetch for an artist or album, bypassing negative-cache TTL.
+- `PUT  /api/v1/entities/:kind/override` & `DELETE /api/v1/entities/:kind/override` — Pin or clear a manual MBID or image URL override (`entity_overrides`) to correct mismatches.
 
 ### ListenBrainz-Compatible Scrobble Endpoint *(Opt-in, Phase 3)*
 - `POST /1/submit-listens` (authenticated via `Authorization: Token <LISTENLOG_SCROBBLE_TOKEN>`)

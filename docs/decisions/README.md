@@ -10,3 +10,4 @@ ListenLog records architecturally significant decisions using [MADR 4.0](https:/
 | [0004](./0004-single-deterministic-dedupe-and-interval-matching.md) | Single deterministic dedupe path with interval-vs-point clustering | accepted | 2026-12-29 |
 | [0005](./0005-timestamp-bounded-api-sync.md) | Timestamp-bounded resumable cursors for remote API sync | accepted | 2026-12-29 |
 | [0006](./0006-aurral-single-zip-export-and-null-duration-floor.md) | Aurral single-ZIP export with `COALESCE` duration floor | accepted | 2026-12-29 |
+| [0007](./0007-decentralized-media-enrichment-and-local-cache.md) | Decentralized media enrichment and local `media/` cache | accepted | 2026-12-29 |
