@@ -17,6 +17,7 @@ indicatif.workspace = true
 listenlog-core.workspace = true
 listenlog-io.workspace = true
 listenlog-store-sqlite.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 

@@ -1,0 +1,220 @@
+use std::path::PathBuf;
+
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use listenlog_core::parsers::InputFormat;
+use listenlog_core::{ExportFormat, SourceKind};
+use listenlog_io::SourceHint;
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "listenlog",
+    version,
+    about = "Canonical listening history hub, normalizer, and converter"
+)]
+pub struct Cli {
+    /// Path to SQLite database (defaults to OS data dir listenlog/listenlog.sqlite)
+    #[arg(long, env = "LISTENLOG_DB", global = true)]
+    pub db: Option<PathBuf>,
+
+    /// Emit exactly one structured JSON object to stdout; disable progress bars
+    #[arg(long, global = true)]
+    pub json: bool,
+
+    /// Suppress progress bars and informational output
+    #[arg(short, long, global = true)]
+    pub quiet: bool,
+
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Ingest one or more local export files (.zip, .json, .jsonl, .csv) or directories
+    Import(ImportArgs),
+    /// Rebuild or inspect canonical listens from immutable raw_events
+    Dedupe(DedupeArgs),
+    /// Emit a clean archive from canonical listens
+    Export(ExportArgs),
+    /// Display library counts, dedupe ratio, source breakdown, and top artists/tracks
+    Stats(StatsArgs),
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum CliSourceArg {
+    Auto,
+    SpotifyExtended,
+    SpotifyStandard,
+    YtMusic,
+    LastfmCsv,
+    LastfmJson,
+    Listenbrainz,
+    Koito,
+}
+
+impl From<CliSourceArg> for SourceHint {
+    fn from(value: CliSourceArg) -> Self {
+        match value {
+            CliSourceArg::Auto => Self::Auto,
+            CliSourceArg::SpotifyExtended => Self::Explicit(InputFormat::SpotifyExtended),
+            CliSourceArg::SpotifyStandard => Self::Explicit(InputFormat::SpotifyStandard),
+            CliSourceArg::YtMusic => Self::Explicit(InputFormat::YtMusic),
+            CliSourceArg::LastfmCsv => Self::Explicit(InputFormat::LastfmCsv),
+            CliSourceArg::LastfmJson => Self::Explicit(InputFormat::LastfmJson),
+            CliSourceArg::Listenbrainz => Self::Explicit(InputFormat::Listenbrainz),
+            CliSourceArg::Koito => Self::Explicit(InputFormat::Koito),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum CliExportFormat {
+    Aurral,
+    SpotifyExtended,
+    Listenbrainz,
+    Koito,
+    Csv,
+    Json,
+}
+
+impl From<CliExportFormat> for ExportFormat {
+    fn from(value: CliExportFormat) -> Self {
+        match value {
+            CliExportFormat::Aurral => Self::Aurral,
+            CliExportFormat::SpotifyExtended => Self::SpotifyExtended,
+            CliExportFormat::Listenbrainz => Self::Listenbrainz,
+            CliExportFormat::Koito => Self::Koito,
+            CliExportFormat::Csv => Self::Csv,
+            CliExportFormat::Json => Self::Json,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum CliSourceFilter {
+    SpotifyExtended,
+    SpotifyStandard,
+    YtMusic,
+    Lastfm,
+    Listenbrainz,
+    Koito,
+    ScrobbleApi,
+}
+
+impl From<CliSourceFilter> for SourceKind {
+    fn from(value: CliSourceFilter) -> Self {
+        match value {
+            CliSourceFilter::SpotifyExtended => Self::SpotifyExtended,
+            CliSourceFilter::SpotifyStandard => Self::SpotifyStandard,
+            CliSourceFilter::YtMusic => Self::YtMusic,
+            CliSourceFilter::Lastfm => Self::Lastfm,
+            CliSourceFilter::Listenbrainz => Self::Listenbrainz,
+            CliSourceFilter::Koito => Self::Koito,
+            CliSourceFilter::ScrobbleApi => Self::ScrobbleApi,
+        }
+    }
+}
+
+#[derive(Debug, Args)]
+pub struct ImportArgs {
+    /// Export files (.zip, .json, .jsonl, .csv) or directories to ingest
+    #[arg(required = true)]
+    pub paths: Vec<PathBuf>,
+
+    /// Source format override (defaults to auto-detection)
+    #[arg(long, value_enum, default_value_t = CliSourceArg::Auto)]
+    pub source: CliSourceArg,
+
+    /// Skip automatic deduplication rebuild after import
+    #[arg(long)]
+    pub no_dedupe: bool,
+
+    /// Parse and report counts without creating or mutating SQLite
+    #[arg(long)]
+    pub dry_run: bool,
+
+    /// Abort on first malformed file instead of continuing remaining files
+    #[arg(long)]
+    pub fail_fast: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct DedupeArgs {
+    /// Point-to-point complete-linkage window in seconds
+    #[arg(long)]
+    pub window_secs: Option<i64>,
+
+    /// Interval-to-point grace margin in seconds
+    #[arg(long)]
+    pub grace_secs: Option<i64>,
+
+    /// Same-source double-scrobble guard in seconds
+    #[arg(long)]
+    pub same_source_secs: Option<i64>,
+
+    /// Persist the resolved threshold flags to db_meta as defaults for future runs
+    #[arg(long)]
+    pub save_defaults: bool,
+
+    /// Compute and display merge report without mutating listens
+    #[arg(long)]
+    pub dry_run: bool,
+
+    /// Number of merged pairs to display for inspection
+    #[arg(long, default_value_t = 10)]
+    pub show_samples: usize,
+}
+
+#[derive(Debug, Args)]
+pub struct ExportArgs {
+    /// Target export format
+    #[arg(long, value_enum)]
+    pub format: CliExportFormat,
+
+    /// Destination output path
+    #[arg(short = 'o', long = "output")]
+    pub output: PathBuf,
+
+    /// Inclusive start date (YYYY-MM-DD -> 00:00:00Z, or RFC3339)
+    #[arg(long)]
+    pub from: Option<String>,
+
+    /// Inclusive end date (YYYY-MM-DD -> 23:59:59Z, or RFC3339)
+    #[arg(long)]
+    pub to: Option<String>,
+
+    /// Restrict to listens with provenance in specified source(s)
+    #[arg(long = "source", value_enum)]
+    pub sources: Vec<CliSourceFilter>,
+
+    /// Minimum duration threshold in ms (COALESCE(ms_played, default_ms) >= min_ms)
+    #[arg(long)]
+    pub min_ms: Option<i64>,
+
+    /// Fallback duration in ms for durationless plays (defaults to 180000 for aurral)
+    #[arg(long)]
+    pub default_ms: Option<i64>,
+
+    /// Exclude listens where skipped == 1
+    #[arg(long)]
+    pub exclude_skipped: bool,
+
+    /// Overwrite existing output file
+    #[arg(long)]
+    pub force: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct StatsArgs {
+    /// Inclusive start date (YYYY-MM-DD -> 00:00:00Z, or RFC3339)
+    #[arg(long)]
+    pub from: Option<String>,
+
+    /// Inclusive end date (YYYY-MM-DD -> 23:59:59Z, or RFC3339)
+    #[arg(long)]
+    pub to: Option<String>,
+
+    /// Number of top artists and tracks to display
+    #[arg(long, default_value_t = 10)]
+    pub top: usize,
+}

@@ -2,9 +2,50 @@
 
 //! ListenLog command-line interface (`listenlog`).
 
+mod cli;
+mod commands;
+mod progress;
+
 use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use clap::Parser;
+
+use crate::cli::{Cli, Command};
+use crate::commands::{CliError, RunContext};
 
 fn main() -> ExitCode {
-    let _ = listenlog_core::VERSION;
-    ExitCode::SUCCESS
+    let interrupted = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&interrupted);
+    let _ = ctrlc::set_handler(move || {
+        flag.store(true, Ordering::SeqCst);
+    });
+
+    let parsed = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(err) => {
+            let code = if err.use_stderr() { 2 } else { 0 };
+            let _ = err.print();
+            return ExitCode::from(code);
+        }
+    };
+
+    match run(parsed, interrupted) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("error: {err}");
+            ExitCode::from(err.exit_code())
+        }
+    }
+}
+
+fn run(cli: Cli, interrupted: Arc<AtomicBool>) -> Result<(), CliError> {
+    let ctx = RunContext::new(cli.db, cli.json, cli.quiet, interrupted)?;
+    match cli.command {
+        Command::Import(ref args) => commands::import::run_import(&ctx, args),
+        Command::Dedupe(ref args) => commands::dedupe::run_dedupe(&ctx, args),
+        Command::Export(ref args) => commands::export_stats::run_export(&ctx, args),
+        Command::Stats(ref args) => commands::export_stats::run_stats(&ctx, args),
+    }
 }
