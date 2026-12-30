@@ -23,3 +23,19 @@
 *.swp
 .env
 .env.local
+
+# gaugeblock derived runtime state (canonical config, storypole tickets/plans, and miter/*.toml stay tracked)
+.gaugeblock/spool/
+.gaugeblock/telemetry/
+.gaugeblock/worktrees/
+.gaugeblock/datasets/
+.gaugeblock/chat/
+.gaugeblock/.env
+.gaugeblock/**/*.sqlite
+.gaugeblock/**/*.sqlite-wal
+.gaugeblock/**/*.sqlite-shm
+.gaugeblock/miter/*
+!.gaugeblock/miter/*.toml
+
+# Imports
+imports/

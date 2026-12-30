@@ -576,6 +576,7 @@ dependencies = [
  "listenlog-core",
  "listenlog-io",
  "listenlog-store-sqlite",
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror",
