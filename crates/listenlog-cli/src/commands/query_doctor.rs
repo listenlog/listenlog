@@ -58,7 +58,16 @@ pub fn run_query(ctx: &RunContext, args: &QueryArgs) -> Result<(), CliError> {
                             .unwrap_or_else(|| "null".to_string())
                     );
                 } else {
-                    println!("{}  {} — {}", ts[..16].replace('T', " "), l.artist, l.track);
+                    let dur = l
+                        .ms_played
+                        .map(|ms| format!(" ({})", format_duration_ms(ms)))
+                        .unwrap_or_default();
+                    println!(
+                        "{}  {} — {}{dur}",
+                        ts[..16].replace('T', " "),
+                        l.artist,
+                        l.track
+                    );
                 }
             }
             if ctx.verbose {
@@ -119,4 +128,11 @@ pub fn run_doctor(ctx: &RunContext) -> Result<(), CliError> {
         return Err(CliError::IntegrityFailure);
     }
     Ok(())
+}
+
+fn format_duration_ms(ms: i64) -> String {
+    let total_secs = (ms.max(0) + 500) / 1000;
+    let mins = total_secs / 60;
+    let secs = total_secs % 60;
+    format!("{mins}:{secs:02}")
 }
