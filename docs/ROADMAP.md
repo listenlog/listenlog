@@ -34,12 +34,14 @@ Goal: Pull full & incremental history directly from remote scrobblers, plus CLI 
   - `listenlog sync <lastfm|listenbrainz|koito>`
   - `listenlog query` & `listenlog doctor` (exit code `3` on integrity failure)
 
-## Phase 2 — Fuzzy Matching, Overrides & Terminal Cockpit (`v0.3.0`)
-Goal: Measure real-world dedupe residuals, add opt-in fuzzy matching + durable overrides, and provide an interactive TUI.
-- Opt-in `--fuzzy` Jaro-Winkler track matching with confidence reporting
-- Durable `dedupe_overrides` (`force_merge` / `force_split`) CLI & TUI workflow
-- Optional `--include-podcasts` support for Spotify Extended (`episode_name`, `audiobook_chapter_title`)
-- `listenlog tui` (`ratatui`): virtualized listen log, provenance side-pane, dedupe conflict reviewer
+## Phase 2 — Fuzzy Matching, Overrides & Terminal UI (`v0.3.0` — Complete)
+Goal: Measure real-world dedupe residuals, add opt-in fuzzy matching + durable overrides, explicit query subcommands, and an interactive TUI.
+- [x] Opt-in `--coalesce-paused-secs` for consecutive same-source split plays (`LL-12`)
+- [x] Opt-in `--fuzzy` Jaro-Winkler track matching with confidence reporting (`LL-14`)
+- [x] Durable `dedupe_overrides` (`force_merge` / `force_split`) CLI & TUI workflow (`LL-15`)
+- [x] Explicit `listenlog query <plays|tracks|artists|sources>` subcommands (`LL-13`)
+- [x] `listenlog tui` (`ratatui`): full-DB searchable `Plays`, `Tracks`, `Artists`, `Overview`, and `[d]` Dedupe Manager (`LL-16`)
+- [ ] Optional `--include-podcasts` support for Spotify Extended (deferred P3: `LL-17`)
 
 ## Phase 3 — Server, Live Scrobbler & CAD Web Console (`v0.4.0` → `v1.0.0`)
 Goal: Always-on self-hosted hub and flight-instrument web console.

@@ -95,19 +95,26 @@ listenlog sync listenbrainz --user yourname
 listenlog sync koito --user yourname --base-url https://koito.example.com
 ```
 
-### 3. Inspect, Query, and Verify
+### 3. Explore, Query, and Verify
 
 ```bash
-listenlog stats                                      # Library summary, source breakdown, top artists/tracks
-listenlog query --artist 'pink floyd' --limit 10     # Chronological play log with (m:ss) durations
-listenlog doctor                                     # PRAGMA integrity_check, WAL size, orphan & batch audit
+listenlog tui                                           # Interactive terminal UI (Plays, Tracks, Artists, Overview, [d] Dedupe)
+listenlog stats                                         # Library summary, source breakdown, top artists/tracks
+listenlog query plays --artist 'pink floyd' --limit 10  # Chronological play log with (m:ss) durations
+listenlog query tracks --artist 'coldplay' --limit 10   # Top unique songs with play counts & listening time
+listenlog query artists --limit 10                      # Top unique artists with track counts & listening time
+listenlog query sources 42                              # Inspect the raw source records merged into play #42
+listenlog doctor                                        # PRAGMA integrity_check, WAL size, orphan & batch audit
 ```
 
-### 4. Tune Deduplication (Optional)
+### 4. Tune Deduplication & Manual Overrides (Optional)
 
 ```bash
-listenlog dedupe --dry-run --show-samples 10         # Preview merged pairs without mutating listens
-listenlog dedupe --window-secs 180 --save-defaults   # Apply and persist thresholds to db_meta
+listenlog dedupe --dry-run --show-samples 10                   # Preview merged pairs without mutating listens
+listenlog dedupe --window-secs 180 --save-defaults             # Apply and persist thresholds to db_meta
+listenlog dedupe --fuzzy --fuzzy-threshold 0.88 --dry-run      # Opt-in Jaro-Winkler fuzzy track matching
+listenlog dedupe --coalesce-paused-secs 300 --save-defaults    # Coalesce consecutive same-source split plays
+listenlog dedupe override split 101 102                        # Persist a manual force_split (or merge/list/remove)
 ```
 
 ### 5. Export a Clean Archive
@@ -156,7 +163,7 @@ listenlog-store-sqlite     listenlog-io ◄─ (standalone publishable async + b
        └───────────┬──────────────┘
                    │
              listenlog-cli
-     (clap, indicatif, tracing logs)
+     (clap, indicatif, ratatui TUI, tracing)
 ```
 
 ### Standalone Reusable Crates

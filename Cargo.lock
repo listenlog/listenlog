@@ -1180,7 +1180,7 @@ dependencies = [
 
 [[package]]
 name = "listenlog-cli"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "clap",
  "crossterm",
@@ -1203,7 +1203,7 @@ dependencies = [
 
 [[package]]
 name = "listenlog-core"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "blake3",
  "chrono",
@@ -1217,7 +1217,7 @@ dependencies = [
 
 [[package]]
 name = "listenlog-io"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "lastfm-api",
  "listenbrainz-api",
@@ -1231,7 +1231,7 @@ dependencies = [
 
 [[package]]
 name = "listenlog-store-sqlite"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "listenlog-core",
  "rusqlite",

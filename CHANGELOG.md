@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-29
+
+### Added
+- **Interactive Terminal UI (`listenlog tui`, `LL-16`)**:
+  - Feature-gated `ratatui` TUI (`default = ["tui"]` in `listenlog-cli`) with 4 primary tabs (`Plays`, `Tracks`, `Artists`, `Overview`) and a secondary **Dedupe Manager** (`[d]`).
+  - Full-database SQL search (`/`), source filter cycling (`[f]`), automatic scroll pagination, drill-down from `Tracks`/`Artists` into `Plays` (`Enter`), `Source Details` side-pane, and interactive split (`[s]`) / keep-merged (`[m]`) override actions with live rebuild.
+- **Explicit `listenlog query` subcommands (`LL-13`)**:
+  - Replaced flat `query` with 4 explicit subcommands: `query plays`, `query tracks`, `query artists`, and `query sources <LISTEN_ID>`.
+  - Exported new `ts-rs` DTOs: `TrackAggregate`, `ArtistAggregate`, `ListenProvenance`, and `DedupeOverrideEntry`.
+- **Durable manual deduplication overrides (`LL-15`)**:
+  - Added `dedupe_overrides` SQLite CRUD and `listenlog dedupe override <merge|split|list|remove>`.
+- **Opt-in Jaro-Winkler fuzzy track matching (`LL-14`)**:
+  - Added pure-Rust Jaro-Winkler matching within the same `artist_norm` behind `--fuzzy` and `--fuzzy-threshold` (default `0.88`), reporting `match_reason = fuzzy_window` and `confidence` on `DedupeMatchSample`.
+- **Opt-in paused-segment coalescing (`LL-12`)**:
+  - Added `--coalesce-paused-secs <N>` (default `0`, persistable via `--save-defaults`) to coalesce consecutive same-source split plays with no intervening tracks and sum `ms_played`.
+
 ## [0.2.1] - 2026-12-29
 
 ### Added
