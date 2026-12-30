@@ -2,7 +2,7 @@ use listenlog_core::DedupeConfig;
 use listenlog_store_sqlite::SqliteStore;
 
 use crate::cli::DedupeArgs;
-use crate::commands::{CliError, RunContext, emit_json};
+use crate::commands::{CliError, RunContext, emit_json, fmt_count};
 
 pub fn run_dedupe(ctx: &RunContext, args: &DedupeArgs) -> Result<(), CliError> {
     if args.save_defaults && args.dry_run {
@@ -52,26 +52,45 @@ pub fn run_dedupe(ctx: &RunContext, args: &DedupeArgs) -> Result<(), CliError> {
         emit_json(&report)?;
     } else if !ctx.quiet {
         let mode = if report.dry_run { " (dry-run)" } else { "" };
-        println!(
-            "Dedupe{mode}: raw={}, canonical={}, merged={}",
-            report.raw_events_scanned, report.canonical_listens, report.duplicates_merged
-        );
-        if report.defaults_saved {
+        if ctx.verbose {
             println!(
-                "Saved defaults to db_meta: window={}s, grace={}s, same_source={}s",
-                config.window_secs, config.grace_secs, config.same_source_secs
+                "Dedupe{mode}: raw={}, canonical={}, merged={} (window={}s, grace={}s, same_source={}s)",
+                fmt_count(report.raw_events_scanned),
+                fmt_count(report.canonical_listens),
+                fmt_count(report.duplicates_merged),
+                config.window_secs,
+                config.grace_secs,
+                config.same_source_secs
             );
-        }
-        for sample in &report.samples {
+            if report.defaults_saved {
+                println!("Saved defaults to db_meta.");
+            }
+            for sample in &report.samples {
+                println!(
+                    "  merged: {} - {} [{} <- {}, {}, delta={}s]",
+                    sample.artist,
+                    sample.track,
+                    sample.primary_source,
+                    sample.merged_source,
+                    sample.match_reason,
+                    sample.delta_secs
+                );
+            }
+        } else {
             println!(
-                "  merged: {} - {} [{} <- {}, {}, delta={}s]",
-                sample.artist,
-                sample.track,
-                sample.primary_source,
-                sample.merged_source,
-                sample.match_reason,
-                sample.delta_secs
+                "Library deduplicated{mode}: {} unique listens ({} duplicates merged)",
+                fmt_count(report.canonical_listens),
+                fmt_count(report.duplicates_merged)
             );
+            if report.defaults_saved {
+                println!("Saved new deduplication defaults.");
+            }
+            for sample in &report.samples {
+                println!(
+                    "  merged: {} — {} ({} + {})",
+                    sample.artist, sample.track, sample.primary_source, sample.merged_source
+                );
+            }
         }
     }
 

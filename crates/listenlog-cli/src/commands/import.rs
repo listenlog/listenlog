@@ -8,7 +8,7 @@ use listenlog_store_sqlite::{MAX_REPORT_WARNINGS, SqliteStore};
 use serde::Serialize;
 
 use crate::cli::ImportArgs;
-use crate::commands::{CliError, RunContext, emit_json};
+use crate::commands::{CliError, RunContext, emit_json, fmt_count};
 
 #[derive(Debug, Serialize)]
 struct ImportOutput {
@@ -143,7 +143,7 @@ pub fn run_import(ctx: &RunContext, args: &ImportArgs) -> Result<(), CliError> {
     if ctx.json {
         emit_json(&output)?;
     } else if !ctx.quiet {
-        print_import_summary(&output, elapsed_secs);
+        print_import_summary(&output, elapsed_secs, ctx.verbose);
     }
 
     if had_failure {
@@ -154,24 +154,12 @@ pub fn run_import(ctx: &RunContext, args: &ImportArgs) -> Result<(), CliError> {
     Ok(())
 }
 
-fn print_import_summary(output: &ImportOutput, elapsed_secs: f64) {
+fn print_import_summary(output: &ImportOutput, elapsed_secs: f64, verbose: bool) {
     let total_read: u64 = output.batches.iter().map(|b| b.events_read).sum();
     let total_inserted: u64 = output.batches.iter().map(|b| b.events_inserted).sum();
     let total_skipped: u64 = output.batches.iter().map(|b| b.events_skipped).sum();
     let total_warnings: u64 = output.batches.iter().map(|b| b.warning_count).sum();
-    let rate = if elapsed_secs > 0.05 {
-        (total_read as f64 / elapsed_secs).round() as u64
-    } else {
-        total_read
-    };
 
-    let mode = if output.dry_run { " (dry-run)" } else { "" };
-    println!(
-        "Imported {} batch(es){mode} in {elapsed_secs:.1}s: read={total_read}, inserted={total_inserted}, skipped={total_skipped}, warnings={total_warnings} ({rate} events/s)",
-        output.batches.len()
-    );
-
-    // Print top-level archive rollup when more than 1 archive/file was processed.
     let mut by_archive: BTreeMap<String, (u64, u64, u64)> = BTreeMap::new();
     for b in &output.batches {
         let top = b.origin.split("::").next().unwrap_or(&b.origin);
@@ -185,16 +173,83 @@ fn print_import_summary(output: &ImportOutput, elapsed_secs: f64) {
         entry.1 += b.events_read;
         entry.2 += b.events_inserted;
     }
-    if by_archive.len() > 1 {
-        for (name, (count, read, inserted)) in by_archive {
-            println!("  {name}: {count} file(s), read={read}, inserted={inserted}");
+
+    if verbose {
+        let rate = if elapsed_secs > 0.05 {
+            (total_read as f64 / elapsed_secs).round() as u64
+        } else {
+            total_read
+        };
+        let mode = if output.dry_run { " (dry-run)" } else { "" };
+        println!(
+            "Imported {} batch(es){mode} in {elapsed_secs:.1}s: read={}, inserted={}, skipped={}, warnings={} ({} events/s)",
+            output.batches.len(),
+            fmt_count(total_read),
+            fmt_count(total_inserted),
+            fmt_count(total_skipped),
+            fmt_count(total_warnings),
+            fmt_count(rate)
+        );
+        if by_archive.len() > 1 {
+            for (name, (count, read, inserted)) in by_archive {
+                println!(
+                    "  {name}: {count} file(s), read={}, inserted={}",
+                    fmt_count(read),
+                    fmt_count(inserted)
+                );
+            }
         }
+        if let Some(ref d) = output.dedupe {
+            println!(
+                "Dedupe complete: raw={}, canonical={}, merged={}",
+                fmt_count(d.raw_events_scanned),
+                fmt_count(d.canonical_listens),
+                fmt_count(d.duplicates_merged)
+            );
+        }
+        return;
+    }
+
+    let archive_noun = if by_archive.len() == 1 {
+        "file"
+    } else {
+        "files"
+    };
+    if output.dry_run {
+        println!(
+            "Dry run: found {} plays across {} {archive_noun} in {elapsed_secs:.1}s",
+            fmt_count(total_read),
+            by_archive.len()
+        );
+    } else if total_inserted == 0 {
+        println!("Already up to date (0 new plays) in {elapsed_secs:.1}s");
+    } else {
+        println!(
+            "Imported {} plays from {} {archive_noun} in {elapsed_secs:.1}s",
+            fmt_count(total_inserted),
+            by_archive.len()
+        );
+    }
+
+    if by_archive.len() > 1 {
+        for (name, (_, read, inserted)) in by_archive {
+            let count = if output.dry_run { read } else { inserted };
+            println!("  {name}: {} plays", fmt_count(count));
+        }
+    }
+
+    if total_warnings > 0 {
+        println!(
+            "Note: {} malformed row(s) skipped (run with --verbose for details)",
+            fmt_count(total_warnings)
+        );
     }
 
     if let Some(ref d) = output.dedupe {
         println!(
-            "Dedupe complete: raw={}, canonical={}, merged={}",
-            d.raw_events_scanned, d.canonical_listens, d.duplicates_merged
+            "Library ready: {} unique listens ({} duplicates merged)",
+            fmt_count(d.canonical_listens),
+            fmt_count(d.duplicates_merged)
         );
     }
 }

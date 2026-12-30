@@ -5,7 +5,7 @@ use listenlog_io::write_export_file;
 use listenlog_store_sqlite::SqliteStore;
 
 use crate::cli::{ExportArgs, StatsArgs};
-use crate::commands::{CliError, RunContext, emit_json};
+use crate::commands::{CliError, RunContext, emit_json, fmt_count};
 
 pub fn run_export(ctx: &RunContext, args: &ExportArgs) -> Result<(), CliError> {
     if !ctx.db_path.exists() {
@@ -51,10 +51,21 @@ pub fn run_export(ctx: &RunContext, args: &ExportArgs) -> Result<(), CliError> {
     if ctx.json {
         emit_json(&report)?;
     } else if !ctx.quiet {
-        println!(
-            "Exported {} listen(s) ({} chunk(s)) as {} to {}",
-            report.listens_exported, report.chunks_written, report.format, report.output_path
-        );
+        if ctx.verbose {
+            println!(
+                "Exported {} listen(s) ({} chunk(s)) as {} to {}",
+                fmt_count(report.listens_exported),
+                report.chunks_written,
+                report.format,
+                report.output_path
+            );
+        } else {
+            println!(
+                "Exported {} listens to {}",
+                fmt_count(report.listens_exported),
+                report.output_path
+            );
+        }
     }
     Ok(())
 }
@@ -87,29 +98,51 @@ pub fn run_stats(ctx: &RunContext, args: &StatsArgs) -> Result<(), CliError> {
     if ctx.json {
         emit_json(&stats)?;
     } else if !ctx.quiet {
-        println!("Raw events:        {}", stats.raw_events);
-        println!("Canonical listens: {}", stats.canonical_listens);
-        println!("Dedupe ratio:      {:.1}%", stats.dedupe_ratio * 100.0);
-        if let (Some(first), Some(last)) = (stats.earliest_utc, stats.latest_utc) {
+        if ctx.verbose {
+            println!("Raw events:        {}", fmt_count(stats.raw_events));
+            println!("Canonical listens: {}", fmt_count(stats.canonical_listens));
+            println!("Dedupe ratio:      {:.1}%", stats.dedupe_ratio * 100.0);
+        } else {
+            println!("Unique listens:    {}", fmt_count(stats.canonical_listens));
             println!(
-                "Date coverage:     {} .. {}",
-                format_utc_iso(first),
-                format_utc_iso(last)
+                "Total plays:       {} ({:.1}% duplicates merged)",
+                fmt_count(stats.raw_events),
+                stats.dedupe_ratio * 100.0
             );
+        }
+        if let (Some(first), Some(last)) = (stats.earliest_utc, stats.latest_utc) {
+            let from_s = format_utc_iso(first);
+            let to_s = format_utc_iso(last);
+            if ctx.verbose {
+                println!("Date coverage:     {from_s} .. {to_s}");
+            } else {
+                println!("Date range:        {} to {}", &from_s[..10], &to_s[..10]);
+            }
         }
         if !stats.sources.is_empty() {
             println!("\nSources:");
             for s in &stats.sources {
-                println!(
-                    "  {:<18} raw={:<8} primary={}",
-                    s.source, s.raw_events, s.primary_listens
-                );
+                if ctx.verbose {
+                    println!(
+                        "  {:<18} raw={:<10} primary={}",
+                        s.source,
+                        fmt_count(s.raw_events),
+                        fmt_count(s.primary_listens)
+                    );
+                } else {
+                    println!("  {:<18} {} plays", s.source, fmt_count(s.raw_events));
+                }
             }
         }
         if !stats.top_artists.is_empty() {
             println!("\nTop Artists:");
             for (i, a) in stats.top_artists.iter().enumerate() {
-                println!("  {:>2}. {:<32} {}", i + 1, a.label, a.play_count);
+                println!(
+                    "  {:>2}. {:<32} {}",
+                    i + 1,
+                    a.label,
+                    fmt_count(a.play_count)
+                );
             }
         }
         if !stats.top_tracks.is_empty() {
@@ -117,11 +150,11 @@ pub fn run_stats(ctx: &RunContext, args: &StatsArgs) -> Result<(), CliError> {
             for (i, t) in stats.top_tracks.iter().enumerate() {
                 let artist = t.secondary.as_deref().unwrap_or("");
                 println!(
-                    "  {:>2}. {} - {} ({})",
+                    "  {:>2}. {} — {} ({})",
                     i + 1,
                     artist,
                     t.label,
-                    t.play_count
+                    fmt_count(t.play_count)
                 );
             }
         }

@@ -17,8 +17,6 @@ use crate::cli::{Cli, Command};
 use crate::commands::{CliError, RunContext};
 
 fn main() -> ExitCode {
-    let _log_guard = logging::init_logging();
-
     let interrupted = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&interrupted);
     let _ = ctrlc::set_handler(move || {
@@ -34,6 +32,8 @@ fn main() -> ExitCode {
         }
     };
 
+    let _log_guard = logging::init_logging(parsed.verbose);
+
     match run(parsed, interrupted) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
@@ -44,7 +44,7 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: Cli, interrupted: Arc<AtomicBool>) -> Result<(), CliError> {
-    let ctx = RunContext::new(cli.db, cli.json, cli.quiet, interrupted)?;
+    let ctx = RunContext::new(cli.db, cli.json, cli.quiet, cli.verbose, interrupted)?;
     match cli.command {
         Command::Import(ref args) => commands::import::run_import(&ctx, args),
         Command::Dedupe(ref args) => commands::dedupe::run_dedupe(&ctx, args),

@@ -58,6 +58,7 @@ pub struct RunContext {
     pub db_path: PathBuf,
     pub json: bool,
     pub quiet: bool,
+    pub verbose: bool,
     pub interrupted: Arc<AtomicBool>,
     pub sink: CliProgress,
 }
@@ -67,14 +68,16 @@ impl RunContext {
         db: Option<PathBuf>,
         json: bool,
         quiet: bool,
+        verbose: bool,
         interrupted: Arc<AtomicBool>,
     ) -> Result<Self, CliError> {
         let db_path = resolve_db_path(db)?;
-        let sink = CliProgress::new(!json && !quiet);
+        let sink = CliProgress::new(!json && !quiet, verbose);
         Ok(Self {
             db_path,
             json,
             quiet,
+            verbose,
             interrupted,
             sink,
         })
@@ -103,4 +106,18 @@ pub fn emit_json<T: serde::Serialize>(value: &T) -> Result<(), CliError> {
         .map_err(|err| CliError::Runtime(format!("failed to serialize JSON output: {err}")))?;
     println!("{text}");
     Ok(())
+}
+
+/// Formats an unsigned integer with thousands separators (e.g., `215790` -> `"215,790"`).
+#[must_use]
+pub fn fmt_count(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (idx, ch) in digits.chars().rev().enumerate() {
+        if idx > 0 && idx % 3 == 0 {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out.chars().rev().collect()
 }

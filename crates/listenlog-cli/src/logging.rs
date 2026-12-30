@@ -15,9 +15,14 @@ pub struct LoggingGuard {
 /// - daily rolling file layer in OS data dir `listenlog/logs/listenlog.log` (retains 7 days, default `info`)
 ///
 /// Logs record operational timings, counts, and errors only — never track metadata or secrets.
-pub fn init_logging() -> LoggingGuard {
+pub fn init_logging(verbose: bool) -> LoggingGuard {
+    let default_stderr = if verbose {
+        "listenlog=info,listenlog_cli=info,warn"
+    } else {
+        "warn"
+    };
     let stderr_filter =
-        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn"));
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default_stderr));
     let stderr_layer = fmt::layer()
         .with_writer(std::io::stderr)
         .with_target(false)

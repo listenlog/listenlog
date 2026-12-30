@@ -7,6 +7,7 @@
   - `--db <PATH>` (env: `LISTENLOG_DB`, default: OS data dir `listenlog/listenlog.sqlite`; auto-creates parent directories on write, never creates a DB file on `--dry-run` if absent)
   - `--json` (emit exactly one structured JSON object to `stdout`; disable `indicatif` progress bars; route all logs/warnings/errors to `stderr`)
   - `--quiet` / `-q` (suppress progress bars and informational output)
+  - `--verbose` / `-v` (show full technical details: batch/raw/canonical counters, throughput `events/s`, per-archive technical breakdowns, and `info`-level diagnostics on `stderr`)
 - **Logging**:
   - Structured operational logs via `tracing` (controlled by `RUST_LOG`; `stderr` defaults to `warn`, daily rolling log file in OS data dir `listenlog/logs/listenlog.log` retains 7 days at `info`). Logs record operational timings, counts, and errors only — never track metadata or API secrets.
 - **Exit codes**:

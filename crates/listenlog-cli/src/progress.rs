@@ -5,15 +5,18 @@ use std::time::{Duration, Instant};
 use indicatif::{MultiProgress, ProgressBar, ProgressStyle};
 use listenlog_core::{ProgressEvent, ProgressSink};
 
+use crate::commands::fmt_count;
+
 /// 2-line transient `indicatif` cockpit:
-/// - Top bar: overall stage/event count + integer throughput (`events/s`)
-/// - Bottom bar: active file/phase spinner
+/// - Default mode: warm, human-readable progress ("Saving to library... (142,300 plays)")
+/// - Verbose mode: full technical counters, batch counts, and throughput (`events/s`)
 ///
 /// Clears cleanly on `finish_and_clear()` before the final summary is printed.
 pub struct IndicatifCockpit {
     multi: MultiProgress,
     overall: ProgressBar,
     active: ProgressBar,
+    verbose: bool,
     state: Mutex<CockpitState>,
 }
 
@@ -25,19 +28,23 @@ struct CockpitState {
 
 impl IndicatifCockpit {
     #[must_use]
-    pub fn new() -> Self {
+    pub fn new(verbose: bool) -> Self {
         let multi = MultiProgress::new();
 
         let overall = multi.add(ProgressBar::new_spinner());
-        if let Ok(style) = ProgressStyle::with_template("{spinner:.cyan} [{elapsed_precise}] {msg}")
-        {
+        let overall_tpl = if verbose {
+            "{spinner:.cyan} [{elapsed_precise}] {msg}"
+        } else {
+            "{spinner:.cyan} {msg}"
+        };
+        if let Ok(style) = ProgressStyle::with_template(overall_tpl) {
             overall.set_style(style);
         }
         overall.enable_steady_tick(Duration::from_millis(120));
-        overall.set_message("Starting...");
+        overall.set_message("Preparing...");
 
         let active = multi.add(ProgressBar::new_spinner());
-        if let Ok(style) = ProgressStyle::with_template("  {spinner:.green} {msg}") {
+        if let Ok(style) = ProgressStyle::with_template("  {msg:.dim}") {
             active.set_style(style);
         }
         active.enable_steady_tick(Duration::from_millis(120));
@@ -46,6 +53,7 @@ impl IndicatifCockpit {
             multi,
             overall,
             active,
+            verbose,
             state: Mutex::new(CockpitState {
                 started: Instant::now(),
                 completed_batches: 0,
@@ -61,17 +69,32 @@ impl IndicatifCockpit {
         let _ = self.multi.clear();
     }
 
-    fn refresh_overall(&self, state: &CockpitState, label: &str) {
-        let elapsed = state.started.elapsed().as_secs_f64();
-        let rate = if elapsed > 0.05 {
-            (state.total_events as f64 / elapsed).round() as u64
+    fn refresh_overall(&self, state: &CockpitState, stage: &str) {
+        if self.verbose {
+            let elapsed = state.started.elapsed().as_secs_f64();
+            let rate = if elapsed > 0.05 {
+                (state.total_events as f64 / elapsed).round() as u64
+            } else {
+                state.total_events
+            };
+            let (verb, _) = format_stage_verbose(stage);
+            self.overall.set_message(format!(
+                "{verb} | {} batch(es) | {} events ({}/s)",
+                state.completed_batches,
+                fmt_count(state.total_events),
+                fmt_count(rate)
+            ));
         } else {
-            state.total_events
-        };
-        self.overall.set_message(format!(
-            "{label} | {} batch(es) | {} events ({rate}/s)",
-            state.completed_batches, state.total_events
-        ));
+            let phrase = friendly_phase(stage);
+            if state.total_events > 0 {
+                self.overall.set_message(format!(
+                    "{phrase} ({} plays)",
+                    fmt_count(state.total_events)
+                ));
+            } else {
+                self.overall.set_message(phrase.to_string());
+            }
+        }
     }
 }
 
@@ -83,13 +106,17 @@ impl ProgressSink for IndicatifCockpit {
 
         match event {
             ProgressEvent::StageStarted { stage, total } => {
-                let (verb, label) = format_stage(&stage);
-                if let Some(n) = total {
-                    self.active.set_message(format!("{verb} {label} (0/{n})"));
+                if self.verbose {
+                    let (verb, label) = format_stage_verbose(&stage);
+                    if let Some(n) = total {
+                        self.active.set_message(format!("{verb} {label} (0/{n})"));
+                    } else {
+                        self.active.set_message(format!("{verb} {label}..."));
+                    }
                 } else {
-                    self.active.set_message(format!("{verb} {label}..."));
+                    self.active.set_message(friendly_detail(&stage));
                 }
-                self.refresh_overall(&state, verb);
+                self.refresh_overall(&state, &stage);
             }
             ProgressEvent::Progress {
                 stage,
@@ -97,26 +124,34 @@ impl ProgressSink for IndicatifCockpit {
                 total,
                 message,
             } => {
-                let (verb, label) = format_stage(&stage);
-                if let Some(msg) = message {
-                    self.active.set_message(msg);
+                if self.verbose {
+                    let (verb, label) = format_stage_verbose(&stage);
+                    if let Some(msg) = message {
+                        self.active.set_message(msg);
+                    } else if let Some(len) = total {
+                        self.active
+                            .set_message(format!("{verb} {label} ({current}/{len})"));
+                    } else {
+                        self.active
+                            .set_message(format!("{verb} {label} ({current})"));
+                    }
                 } else if let Some(len) = total {
-                    self.active
-                        .set_message(format!("{verb} {label} ({current}/{len})"));
-                } else {
-                    self.active
-                        .set_message(format!("{verb} {label} ({current})"));
+                    let detail = friendly_detail(&stage);
+                    self.active.set_message(format!(
+                        "{detail} ({} / {})",
+                        fmt_count(current),
+                        fmt_count(len)
+                    ));
                 }
             }
             ProgressEvent::StageFinished { stage, processed } => {
-                let (verb, _) = format_stage(&stage);
                 if stage.starts_with("import:") {
                     state.completed_batches += 1;
                     state.total_events += processed;
                 } else if stage == "dedupe" || stage.starts_with("export:") {
                     state.total_events = state.total_events.max(processed);
                 }
-                self.refresh_overall(&state, verb);
+                self.refresh_overall(&state, &stage);
             }
             ProgressEvent::Warning { origin, message } => {
                 tracing::warn!(origin = %origin, "{message}");
@@ -133,9 +168,9 @@ pub enum CliProgress {
 
 impl CliProgress {
     #[must_use]
-    pub fn new(interactive: bool) -> Self {
+    pub fn new(interactive: bool, verbose: bool) -> Self {
         if interactive {
-            Self::Interactive(IndicatifCockpit::new())
+            Self::Interactive(IndicatifCockpit::new(verbose))
         } else {
             Self::Silent
         }
@@ -156,7 +191,36 @@ impl ProgressSink for CliProgress {
     }
 }
 
-fn format_stage(stage: &str) -> (&'static str, String) {
+fn friendly_phase(stage: &str) -> &'static str {
+    if stage.starts_with("parse:") {
+        "Reading listening history..."
+    } else if stage.starts_with("import:") {
+        "Saving plays to library..."
+    } else if stage == "dedupe" {
+        "Removing duplicates..."
+    } else if stage.starts_with("export:") {
+        "Exporting archive..."
+    } else {
+        "Working..."
+    }
+}
+
+fn friendly_detail(stage: &str) -> String {
+    if let Some(rest) = stage
+        .strip_prefix("parse:")
+        .or_else(|| stage.strip_prefix("import:"))
+    {
+        short_origin(rest)
+    } else if stage == "dedupe" {
+        "Matching overlapping plays across sources".to_string()
+    } else if let Some(fmt) = stage.strip_prefix("export:") {
+        format!("Writing {fmt} output")
+    } else {
+        stage.to_string()
+    }
+}
+
+fn format_stage_verbose(stage: &str) -> (&'static str, String) {
     if let Some(rest) = stage.strip_prefix("parse:") {
         ("Parsing", short_origin(rest))
     } else if let Some(rest) = stage.strip_prefix("import:") {
