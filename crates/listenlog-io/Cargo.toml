@@ -7,9 +7,9 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+lastfm-api = { workspace = true, default-features = false, features = ["blocking", "native-tls"] }
+listenbrainz-api = { workspace = true, default-features = false, features = ["blocking", "native-tls"] }
 listenlog-core.workspace = true
-md-5.workspace = true
-reqwest.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 walkdir.workspace = true

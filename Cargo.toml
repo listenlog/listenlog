@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/lastfm-api",
+    "crates/listenbrainz-api",
     "crates/listenlog-core",
     "crates/listenlog-store-sqlite",
     "crates/listenlog-io",
@@ -25,6 +27,8 @@ expect_used = "deny"
 listenlog-core = { path = "crates/listenlog-core" }
 listenlog-store-sqlite = { path = "crates/listenlog-store-sqlite" }
 listenlog-io = { path = "crates/listenlog-io" }
+lastfm-api = { version = "0.1.0", path = "crates/lastfm-api" }
+listenbrainz-api = { version = "0.1.0", path = "crates/listenbrainz-api" }
 
 blake3 = { version = "1.8", default-features = false, features = ["std"] }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
@@ -34,8 +38,6 @@ ctrlc = "3.5"
 directories = "6.0"
 dotenvy = "0.15"
 indicatif = { version = "0.18", default-features = false }
-md-5 = { version = "0.11", default-features = false }
-reqwest = { version = "0.13", default-features = false, features = ["blocking", "query", "native-tls"] }
 rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
 serde = { version = "1.0", default-features = false, features = ["std", "derive"] }
 serde_json = { version = "1.0", default-features = false, features = ["std"] }

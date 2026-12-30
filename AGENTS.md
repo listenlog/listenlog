@@ -16,8 +16,10 @@ Instructions and hard invariants for AI agents and contributors working in `list
 
 Allowed edges only:
 - `listenlog-core` → *(no workspace deps)*
+- `lastfm-api` → *(no workspace deps; standalone publishable crate)*
+- `listenbrainz-api` → *(no workspace deps; standalone publishable crate)*
 - `listenlog-store-sqlite` → `listenlog-core`
-- `listenlog-io` → `listenlog-core`
+- `listenlog-io` → `listenlog-core`, `lastfm-api`, `listenbrainz-api`
 - `listenlog-cli` → `listenlog-core`, `listenlog-store-sqlite`, `listenlog-io`
 - `listenlog-server` → `listenlog-core`, `listenlog-store-sqlite`, `listenlog-io`
 

@@ -27,7 +27,7 @@ listenlog-store-sqlite     listenlog-io
    - All parsers operate on `std::io::Read` or byte slices; all serializers operate on `std::io::Write` (emitting JSON/JSONL/CSV streams — `listenlog-io` wraps JSON chunks into `.zip` archives).
    - `trait ProgressSink` and `ProgressEvent` live in `listenlog-core` so both `listenlog-store-sqlite` (dedupe progress) and `listenlog-io` (import/sync/export progress) emit uniform progress telemetry.
 2. **`listenlog-store-sqlite`** owns all SQLite pragmas, embedded forward-only migrations (`PRAGMA user_version`), bulk inserts, queries, and materialized deduplication transactions using synchronous `rusqlite` (`bundled` feature).
-3. **`listenlog-io`** owns multi-ZIP traversal, file discovery, ZIP creation, and rate-limited HTTP clients (Last.fm, ListenBrainz, Koito).
+3. **`listenlog-io`** owns multi-ZIP traversal, file discovery, ZIP creation, and orchestration over the standalone vendor HTTP client crates (`lastfm-api` and `listenbrainz-api`, which have zero workspace dependencies and are independently publishable to crates.io).
 4. **`listenlog-cli`** is the primary binary (`listenlog`).
 5. **`listenlog-server`** *(Phase 3)* enforces a **single dedicated SQLite writer thread/actor** (bounded `mpsc` channel, `BEGIN IMMEDIATE`, 5k–10k row chunked commits) plus a separate `SQLITE_OPEN_READ_ONLY` (`PRAGMA query_only = ON`) pool. Streaming exports use short-lived keyset-paginated read queries (e.g., 5k rows/chunk) so HTTP downloads never pin WAL snapshots.
 

@@ -1,0 +1,31 @@
+[package]
+name = "listenbrainz-api"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+description = "Typed, rate-limit-aware Rust client for the ListenBrainz API (and compatible servers like Koito) with async and blocking support."
+keywords = ["listenbrainz", "koito", "music", "scrobble", "api"]
+categories = ["api-bindings", "multimedia::audio"]
+
+[features]
+default = ["async", "native-tls"]
+async = ["dep:tokio"]
+blocking = ["reqwest/blocking"]
+native-tls = ["reqwest/native-tls"]
+rustls = ["reqwest/rustls"]
+
+[dependencies]
+reqwest = { version = "0.13", default-features = false, features = ["query"] }
+serde = { version = "1.0", default-features = false, features = ["std", "derive"] }
+serde_json = { version = "1.0", default-features = false, features = ["std"] }
+thiserror = { version = "2.0", default-features = false, features = ["std"] }
+tokio = { version = "1.50", default-features = false, features = ["time"], optional = true }
+
+[dev-dependencies]
+tokio = { version = "1.50", default-features = false, features = ["macros", "rt", "time"] }
+
+[lints]
+workspace = true

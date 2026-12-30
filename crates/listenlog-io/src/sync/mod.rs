@@ -4,11 +4,9 @@ mod listenbrainz;
 mod types;
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 
 use listenlog_core::dto::ParseWarning;
 use listenlog_core::{ProgressEvent, ProgressSink, RawEvent, SourceKind};
-use reqwest::blocking::Client;
 
 use crate::error::IoError;
 
@@ -41,12 +39,6 @@ pub fn run_sync<F>(
 where
     F: FnMut(&[RawEvent], u64, &[ParseWarning], &SyncCursor) -> Result<u64, IoError>,
 {
-    let client = Client::builder()
-        .user_agent(format!("listenlog/{}", listenlog_core::VERSION))
-        .timeout(Duration::from_secs(30))
-        .build()
-        .map_err(|err| IoError::Http(format!("failed to build HTTP client: {err}")))?;
-
     let mut cursor = initial_cursor;
     if options.full {
         cursor.backfill_to_ts_utc = None;
@@ -75,14 +67,7 @@ where
         }
 
         let prev_to = cursor.backfill_to_ts_utc;
-        let page = fetch_page(
-            &client,
-            service,
-            options.from_utc,
-            prev_to,
-            options,
-            interrupted,
-        )?;
+        let page = fetch_page(service, options.from_utc, prev_to, options, interrupted)?;
         pages_fetched += 1;
 
         let min_ts = page.events.iter().map(|e| e.started_at_utc).min();
@@ -133,7 +118,6 @@ where
             }
 
             let page = fetch_page(
-                &client,
                 service,
                 Some(forward_from),
                 upper_bound,
@@ -191,7 +175,6 @@ where
 }
 
 fn fetch_page(
-    client: &Client,
     service: &SyncService,
     min_ts: Option<i64>,
     max_ts: Option<i64>,
@@ -206,7 +189,6 @@ fn fetch_page(
             session_key,
             base_url,
         } => lastfm::fetch_lastfm_page(
-            client,
             base_url,
             user,
             api_key,
@@ -222,7 +204,6 @@ fn fetch_page(
             token,
             base_url,
         } => listenbrainz::fetch_lb_page(
-            client,
             SourceKind::Listenbrainz,
             base_url,
             user,
@@ -237,7 +218,6 @@ fn fetch_page(
             token,
             base_url,
         } => listenbrainz::fetch_lb_page(
-            client,
             SourceKind::Koito,
             base_url,
             user,
@@ -248,23 +228,6 @@ fn fetch_page(
             interrupted,
         ),
     }
-}
-
-pub(crate) fn sleep_interruptible(
-    duration: Duration,
-    interrupted: &AtomicBool,
-) -> Result<(), IoError> {
-    let step = Duration::from_millis(50);
-    let mut remaining = duration;
-    while !remaining.is_zero() {
-        if interrupted.load(Ordering::SeqCst) {
-            return Err(IoError::Interrupted);
-        }
-        let chunk = remaining.min(step);
-        std::thread::sleep(chunk);
-        remaining = remaining.saturating_sub(chunk);
-    }
-    Ok(())
 }
 
 #[cfg(test)]
