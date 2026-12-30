@@ -6,7 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-29
+
 ### Added
+- **4-crate Rust 2024 workspace** (`listenlog-core`, `listenlog-store-sqlite`, `listenlog-io`, `listenlog-cli`) with `#![forbid(unsafe_code)]`, strict crate dependency edges, and Day-1 `ts-rs` TypeScript bindings in `web/src/generated/`.
+- **Pure core engine (`listenlog-core`)**:
+  - Versioned `v1` BLAKE3 `source_event_hash` over raw immutable fields for idempotent re-imports and Last.fm CSV/JSON/API convergence.
+  - `v1` text normalization (`normalize_key`) preserving `&`/`,` in `artist_norm` and stripping YouTube Music & edition suffixes.
+  - Single deterministic interval-vs-point complete-linkage deduplication engine with same-source repeat guard and durable `dedupe_overrides` support.
+  - Streaming `Read`-based parsers for Spotify Extended, Spotify Standard (with `intra_minute_seq`), YouTube Music Takeout, Last.fm CSV/JSON, and ListenBrainz/Koito JSONL with structured `ParseWarning` reporting.
+  - Streaming `Write`-based exporters for Aurral / Spotify Extended (full keyset, 100k chunks, `COALESCE(ms_played, default_ms) >= min_ms`), ListenBrainz/Koito JSONL, CSV, and JSON.
+- **SQLite WAL store (`listenlog-store-sqlite`)**:
+  - Bundled `rusqlite` with WAL pragmas, `BEGIN IMMEDIATE`, forward-only `PRAGMA user_version` migrations (`0001_init.sql`), immutable `raw_events` ledger, `import_warnings` (1,000-row safety cap + exact `warning_count`), `sync_state` checkpointing, and `doctor` diagnostics.
+- **Multi-ZIP & Remote Sync (`listenlog-io`)**:
+  - Multi-ZIP discovery, `--source auto` filename + content sniffing, ZIP noise skipping (`Streaming_History_Video_*`, `StreamingHistory_podcast_*`), atomic `.tmp` rename export writers (`--force`), and ListenBrainz `.zip` auto-wrapping.
+  - Resumable timestamp-bounded API sync clients for Last.fm (HTTP 200 JSON error `8`/`16`/`29` backoff, configurable `--request-interval-ms`, and MD5 `api_sig` session-key signing for private profiles) and ListenBrainz/Koito (`X-RateLimit-*` / `Retry-After` throttling).
+- **CLI (`listenlog-cli`)**:
+  - Subcommands: `import`, `dedupe` (with `--save-defaults`), `export`, `stats`, `sync`, `auth lastfm` (auto-populating `.env` without printing secrets), `query` (with `(m:ss)` durations), and `doctor` (exit code `3` on integrity failure).
+  - Human-friendly default output with lazy 2-line transient `indicatif` cockpit, `-v`/`--verbose` technical counters, `--json` single-object stdout contract, `.env` auto-loading, and daily rolling `tracing` logs.
+
+### Spec & Architecture Foundation
 - Initialized repository with `.gaugeblock/` and `storypole` (`LL` prefix).
-- Authored canonical 9-document specification suite (`PROJECT.md`, `docs/SPEC-ARCHITECTURE.md`, `docs/SPEC-API.md`, `DESIGN.md`, `docs/ROADMAP.md`, `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `AGENTS.md`).
-- Completed EGM review (`egm-design`, `egm-implementation-readiness`, `egm-zoom-out`) and refined specifications with canonical `source_event_hash` framing, interval-vs-point deduplication, timestamp-bounded API sync cursors, and Phase 3 single-writer SQLite concurrency guarantees.
+- Authored canonical 9-document specification suite and MADR 4.0 ADRs (`0001`–`0006`).

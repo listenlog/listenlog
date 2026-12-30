@@ -786,7 +786,7 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "listenlog-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "ctrlc",
@@ -807,7 +807,7 @@ dependencies = [
 
 [[package]]
 name = "listenlog-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "chrono",
@@ -821,7 +821,7 @@ dependencies = [
 
 [[package]]
 name = "listenlog-io"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "listenlog-core",
  "md-5",
@@ -835,7 +835,7 @@ dependencies = [
 
 [[package]]
 name = "listenlog-store-sqlite"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "listenlog-core",
  "rusqlite",

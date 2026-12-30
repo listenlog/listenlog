@@ -2,13 +2,13 @@
 
 ListenLog follows strict SemVer (`0.x` milestones building cleanly toward `1.0.0`, no rushed or polluted releases).
 
-## Phase 0 — Specification & Contracts *(Current)*
+## Phase 0 — Specification & Contracts *(Complete)*
 - [x] Initialize `~/dev2027/listenlog` with `.gaugeblock/` and `storypole` (`LL-*`)
 - [x] Author canonical 9-document specification suite
 - [x] Run EGM review (`egm-design`, `egm-implementation-readiness`, `egm-zoom-out`) and fold findings into specs
-- [ ] Decompose Phase 1a & 1b into `storypole` tickets (`LL-1 .. LL-N`)
+- [x] Decompose Phase 1a & 1b into `storypole` tickets (`LL-1 .. LL-10`)
 
-## Phase 1a — Offline Core, SQLite Store & CLI (`v0.1.0`)
+## Phase 1a — Offline Core, SQLite Store & CLI (`v0.1.0` — Complete)
 Goal: End-to-end multi-ZIP offline import → deterministic deduplication → single-ZIP Aurral & ListenBrainz/Koito export from the CLI, with Day-1 4-crate seams and `ts-rs` bindings.
 - **`listenlog-core`**:
   - Domain models, `SourceKind`, canonical `source_event_hash` (BLAKE3 v1 framing), `ProgressSink` + `ProgressEvent`, `ts-rs` DTOs behind `ts` feature
@@ -24,7 +24,7 @@ Goal: End-to-end multi-ZIP offline import → deterministic deduplication → si
   - `clap` subcommands: `import`, `dedupe`, `export`, `stats`
   - `indicatif::MultiProgress` bars, `--json` stdout/stderr contract, documented exit codes
 
-## Phase 1b — Remote API Sync & Diagnostics (`v0.2.0`)
+## Phase 1b — Remote API Sync & Diagnostics (`v0.2.0` — Complete)
 Goal: Pull full & incremental history directly from remote scrobblers, plus CLI query & integrity tooling.
 - **`listenlog-io`**:
   - Timestamp-bounded resumable Last.fm API client (`user.getRecentTracks`, HTTP 200 JSON error retry/backoff)
