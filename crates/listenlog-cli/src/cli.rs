@@ -50,6 +50,8 @@ pub enum Command {
     Query(QueryArgs),
     /// Check SQLite integrity, WAL size, orphaned raw events, and stale batches
     Doctor,
+    /// Launch the interactive CAD / Flight Instrument terminal cockpit
+    Tui,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]

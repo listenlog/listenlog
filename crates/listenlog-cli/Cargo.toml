@@ -14,8 +14,13 @@ categories = ["command-line-utilities", "multimedia::audio"]
 name = "listenlog"
 path = "src/main.rs"
 
+[features]
+default = ["tui"]
+tui = ["dep:ratatui", "dep:crossterm"]
+
 [dependencies]
 clap.workspace = true
+crossterm = { workspace = true, optional = true }
 ctrlc.workspace = true
 directories.workspace = true
 dotenvy.workspace = true
@@ -23,6 +28,7 @@ indicatif.workspace = true
 listenlog-core.workspace = true
 listenlog-io.workspace = true
 listenlog-store-sqlite.workspace = true
+ratatui = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

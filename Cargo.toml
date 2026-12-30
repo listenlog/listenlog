@@ -33,11 +33,13 @@ listenbrainz-api = { version = "0.1.0", path = "crates/listenbrainz-api" }
 blake3 = { version = "1.8", default-features = false, features = ["std"] }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 clap = { version = "4.6", default-features = false, features = ["std", "derive", "env", "help", "usage", "error-context", "suggestions"] }
+crossterm = { version = "0.29", default-features = false, features = ["events"] }
 csv = "1.4"
 ctrlc = "3.5"
 directories = "6.0"
 dotenvy = "0.15"
 indicatif = { version = "0.18", default-features = false }
+ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
 serde = { version = "1.0", default-features = false, features = ["std", "derive"] }
 serde_json = { version = "1.0", default-features = false, features = ["std"] }

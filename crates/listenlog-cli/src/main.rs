@@ -6,6 +6,8 @@ mod cli;
 mod commands;
 mod logging;
 mod progress;
+#[cfg(feature = "tui")]
+mod tui;
 
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -56,5 +58,20 @@ fn run(cli: Cli, interrupted: Arc<AtomicBool>) -> Result<(), CliError> {
         Command::Auth(ref args) => commands::auth::run_auth(&ctx, args),
         Command::Query(ref args) => commands::query_doctor::run_query(&ctx, args),
         Command::Doctor => commands::query_doctor::run_doctor(&ctx),
+        Command::Tui => run_tui_dispatch(&ctx),
+    }
+}
+
+fn run_tui_dispatch(ctx: &RunContext) -> Result<(), CliError> {
+    #[cfg(feature = "tui")]
+    {
+        tui::run_tui(ctx)
+    }
+    #[cfg(not(feature = "tui"))]
+    {
+        let _ = ctx;
+        Err(CliError::Validation(
+            "listenlog was compiled without the `tui` feature".to_string(),
+        ))
     }
 }
