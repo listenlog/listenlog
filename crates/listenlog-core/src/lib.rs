@@ -10,6 +10,7 @@ pub mod error;
 pub mod hash;
 pub mod model;
 pub mod normalize;
+pub mod parsers;
 pub mod progress;
 
 /// Library version string matching Cargo package metadata.
