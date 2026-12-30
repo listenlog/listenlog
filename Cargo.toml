@@ -1,0 +1,43 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/listenlog-core",
+    "crates/listenlog-store-sqlite",
+    "crates/listenlog-io",
+    "crates/listenlog-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+
+[workspace.dependencies]
+listenlog-core = { path = "crates/listenlog-core" }
+listenlog-store-sqlite = { path = "crates/listenlog-store-sqlite" }
+listenlog-io = { path = "crates/listenlog-io" }
+
+blake3 = "1.8"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+clap = { version = "4.5", features = ["derive", "env"] }
+csv = "1.3"
+ctrlc = "3.4"
+directories = "6.0"
+indicatif = "0.17"
+rusqlite = { version = "0.34", features = ["bundled"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tempfile = "3.19"
+thiserror = "2.0"
+ts-rs = { version = "10.1", features = ["serde-compat"] }
+unicode-normalization = "0.1"
+walkdir = "2.5"
+zip = { version = "2.4", default-features = false, features = ["deflate"] }

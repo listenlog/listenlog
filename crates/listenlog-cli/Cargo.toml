@@ -1,0 +1,27 @@
+[package]
+name = "listenlog-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "listenlog"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+ctrlc.workspace = true
+directories.workspace = true
+indicatif.workspace = true
+listenlog-core.workspace = true
+listenlog-io.workspace = true
+listenlog-store-sqlite.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
