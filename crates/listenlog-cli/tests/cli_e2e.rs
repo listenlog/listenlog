@@ -157,24 +157,79 @@ fn end_to_end_import_dedupe_export_stats_and_exit_codes() {
     assert_eq!(s_val["raw_events"], 4);
     assert_eq!(s_val["canonical_listens"], 3);
 
-    // 7. Query filters case-insensitively and respects --limit
+    // 7. Query requires explicit subcommand (bare `query` exits 2)
+    let bare_q = Command::new(bin())
+        .args(["--db", db.to_str().expect("db"), "query"])
+        .output()
+        .expect("run bare query");
+    assert_eq!(bare_q.status.code(), Some(2));
+
     let q = Command::new(bin())
         .args([
             "--db",
             db.to_str().expect("db"),
             "--json",
             "query",
+            "plays",
             "--artist",
             "radio",
             "--limit",
             "10",
         ])
         .output()
-        .expect("run query");
+        .expect("run query plays");
     assert!(q.status.success());
     let q_val: Value = serde_json::from_slice(&q.stdout).expect("query json");
     assert_eq!(q_val.as_array().expect("array").len(), 1);
     assert_eq!(q_val[0]["artist"], "Radiohead");
+    let listen_id = q_val[0]["id"].as_i64().expect("listen id");
+
+    let q_tracks = Command::new(bin())
+        .args([
+            "--db",
+            db.to_str().expect("db"),
+            "--json",
+            "query",
+            "tracks",
+        ])
+        .output()
+        .expect("run query tracks");
+    assert!(q_tracks.status.success());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&q_tracks.stdout)
+            .expect("tracks json")
+            .as_array()
+            .expect("array")
+            .len(),
+        3
+    );
+
+    let q_artists = Command::new(bin())
+        .args([
+            "--db",
+            db.to_str().expect("db"),
+            "--json",
+            "query",
+            "artists",
+        ])
+        .output()
+        .expect("run query artists");
+    assert!(q_artists.status.success());
+
+    let q_sources = Command::new(bin())
+        .args([
+            "--db",
+            db.to_str().expect("db"),
+            "--json",
+            "query",
+            "sources",
+            &listen_id.to_string(),
+        ])
+        .output()
+        .expect("run query sources");
+    assert!(q_sources.status.success());
+    let prov: Value = serde_json::from_slice(&q_sources.stdout).expect("sources json");
+    assert_eq!(prov["sources"].as_array().expect("sources").len(), 1);
 
     // 8. Doctor passes cleanly with exit code 0
     let doc = Command::new(bin())

@@ -336,6 +336,27 @@ pub struct SyncArgs {
 
 #[derive(Debug, Args)]
 pub struct QueryArgs {
+    #[command(subcommand)]
+    pub command: QueryCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum QueryCommand {
+    /// Chronological play log (newest first)
+    Plays(QueryPlaysArgs),
+    /// Unique songs ranked by play count and listening time
+    Tracks(QueryTracksArgs),
+    /// Unique artists ranked by play count, unique tracks, and listening time
+    Artists(QueryArtistsArgs),
+    /// Show the raw source provenance records merged into a canonical listen
+    Sources {
+        /// Canonical listen ID (shown with `query plays -v` or `--json`)
+        listen_id: i64,
+    },
+}
+
+#[derive(Debug, Args)]
+pub struct QueryPlaysArgs {
     /// Case-insensitive artist substring filter
     #[arg(long)]
     pub artist: Option<String>,
@@ -356,8 +377,58 @@ pub struct QueryArgs {
     #[arg(long)]
     pub to: Option<String>,
 
-    /// Maximum number of listens to return
+    /// Maximum number of plays to return
     #[arg(long, default_value_t = 50)]
+    pub limit: usize,
+}
+
+#[derive(Debug, Args)]
+pub struct QueryTracksArgs {
+    /// Case-insensitive artist substring filter
+    #[arg(long)]
+    pub artist: Option<String>,
+
+    /// Case-insensitive track substring filter
+    #[arg(long)]
+    pub track: Option<String>,
+
+    /// Restrict to listens with provenance in specified source
+    #[arg(long, value_enum)]
+    pub source: Option<CliSourceFilter>,
+
+    /// Inclusive start date (YYYY-MM-DD -> 00:00:00Z, or RFC3339)
+    #[arg(long)]
+    pub from: Option<String>,
+
+    /// Inclusive end date (YYYY-MM-DD -> 23:59:59Z, or RFC3339)
+    #[arg(long)]
+    pub to: Option<String>,
+
+    /// Maximum number of tracks to return
+    #[arg(long, default_value_t = 25)]
+    pub limit: usize,
+}
+
+#[derive(Debug, Args)]
+pub struct QueryArtistsArgs {
+    /// Case-insensitive artist substring filter
+    #[arg(long)]
+    pub artist: Option<String>,
+
+    /// Restrict to listens with provenance in specified source
+    #[arg(long, value_enum)]
+    pub source: Option<CliSourceFilter>,
+
+    /// Inclusive start date (YYYY-MM-DD -> 00:00:00Z, or RFC3339)
+    #[arg(long)]
+    pub from: Option<String>,
+
+    /// Inclusive end date (YYYY-MM-DD -> 23:59:59Z, or RFC3339)
+    #[arg(long)]
+    pub to: Option<String>,
+
+    /// Maximum number of artists to return
+    #[arg(long, default_value_t = 25)]
     pub limit: usize,
 }
 

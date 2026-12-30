@@ -173,6 +173,41 @@ pub struct LibraryStats {
     pub top_tracks: Vec<RankedCount>,
 }
 
+/// Aggregated unique track statistics for `listenlog query tracks`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/generated/"))]
+pub struct TrackAggregate {
+    pub artist: String,
+    pub track: String,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub play_count: u64,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub total_ms: i64,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub first_played_utc: i64,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub last_played_utc: i64,
+}
+
+/// Aggregated artist statistics for `listenlog query artists`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/generated/"))]
+pub struct ArtistAggregate {
+    pub artist: String,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub play_count: u64,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub unique_tracks: u64,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub total_ms: i64,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub first_played_utc: i64,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub last_played_utc: i64,
+}
+
 /// Durable manual deduplication override stored in `dedupe_overrides`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]

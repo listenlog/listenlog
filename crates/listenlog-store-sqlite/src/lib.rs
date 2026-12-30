@@ -9,6 +9,7 @@ mod migrate;
 mod overrides;
 mod phase1b;
 mod queries;
+mod query_agg;
 
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};

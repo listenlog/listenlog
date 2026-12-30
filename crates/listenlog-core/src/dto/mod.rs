@@ -5,8 +5,9 @@ use serde::{Deserialize, Serialize};
 pub use crate::model::{DedupeConfig, ExportFormat, MatchReason, SourceKind};
 pub use crate::progress::ProgressEvent;
 pub use reports::{
-    DedupeMatchSample, DedupeOverrideEntry, DedupeReport, DoctorReport, ExportConfig, ExportReport,
-    ImportBatchReport, LibraryStats, ParseWarning, RankedCount, SourceBreakdown,
+    ArtistAggregate, DedupeMatchSample, DedupeOverrideEntry, DedupeReport, DoctorReport,
+    ExportConfig, ExportReport, ImportBatchReport, LibraryStats, ParseWarning, RankedCount,
+    SourceBreakdown, TrackAggregate,
 };
 
 /// Canonical deduplicated play materialized in `listens`.
@@ -58,6 +59,15 @@ pub struct RawEventSummary {
     pub delta_secs: i64,
 }
 
+/// Canonical listen paired with all contributing immutable raw source records.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/generated/"))]
+pub struct ListenProvenance {
+    pub listen: CanonicalListen,
+    pub sources: Vec<RawEventSummary>,
+}
+
 #[cfg(all(test, feature = "ts"))]
 mod ts_tests {
     use super::*;
@@ -78,6 +88,9 @@ mod ts_tests {
         DedupeMatchSample::export_all(&cfg).expect("export DedupeMatchSample");
         DedupeReport::export_all(&cfg).expect("export DedupeReport");
         DedupeOverrideEntry::export_all(&cfg).expect("export DedupeOverrideEntry");
+        TrackAggregate::export_all(&cfg).expect("export TrackAggregate");
+        ArtistAggregate::export_all(&cfg).expect("export ArtistAggregate");
+        ListenProvenance::export_all(&cfg).expect("export ListenProvenance");
         ExportConfig::export_all(&cfg).expect("export ExportConfig");
         ExportReport::export_all(&cfg).expect("export ExportReport");
         SourceBreakdown::export_all(&cfg).expect("export SourceBreakdown");
