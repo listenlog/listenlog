@@ -78,7 +78,7 @@ listenlog sync <lastfm|listenbrainz|koito> [OPTIONS]
   --no-dedupe              Skip automatic deduplication rebuild after sync
 
 listenlog auth lastfm [--api-key <KEY>] [--api-secret <SECRET>]
-  Interactive desktop OAuth flow (`auth.getToken` -> browser approval -> `auth.getSession`) to obtain a non-expiring `LASTFM_SESSION_KEY` for private profiles.
+  Interactive desktop OAuth flow (`auth.getToken` -> browser approval -> `auth.getSession`) to obtain a non-expiring `LASTFM_SESSION_KEY` for private profiles. Automatically writes `LASTFM_SESSION_KEY` into `.env` (without printing the key to stdout) when `.env` is present; prints `export LASTFM_SESSION_KEY=...` only when using shell env vars without `.env`.
 ```
 *(If a `.env` file is present in the working directory, environment variables such as `LASTFM_API_KEY`, `LISTENBRAINZ_TOKEN`, and `KOITO_TOKEN` are loaded automatically; existing shell environment variables and explicit CLI flags always take precedence.)*
 
