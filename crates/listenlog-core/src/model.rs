@@ -206,6 +206,10 @@ pub struct DedupeConfig {
     pub grace_secs: i64,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub same_source_secs: i64,
+    /// Optional max pause gap (secs) to coalesce consecutive same-source split plays (`0` = off).
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub coalesce_paused_secs: i64,
 }
 
 impl Default for DedupeConfig {
@@ -214,6 +218,7 @@ impl Default for DedupeConfig {
             window_secs: 180,
             grace_secs: 60,
             same_source_secs: 5,
+            coalesce_paused_secs: 0,
         }
     }
 }

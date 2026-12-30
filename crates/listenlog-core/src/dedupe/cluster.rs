@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::dto::{CanonicalListen, DedupeMatchSample};
 use crate::model::{DedupeConfig, MatchReason, RawEvent};
@@ -6,6 +6,7 @@ use crate::model::{DedupeConfig, MatchReason, RawEvent};
 use super::{ListenSourceLink, MaterializedListen, OverrideAction};
 
 pub(super) struct ClusterMember<'a> {
+    pub index: usize,
     pub event: &'a RawEvent,
     pub match_reason: MatchReason,
 }
@@ -18,9 +19,10 @@ pub(super) struct Cluster<'a> {
 }
 
 impl<'a> Cluster<'a> {
-    pub(super) fn new(event: &'a RawEvent) -> Self {
+    pub(super) fn new(index: usize, event: &'a RawEvent) -> Self {
         Self {
             members: vec![ClusterMember {
+                index,
                 event,
                 match_reason: MatchReason::Primary,
             }],
@@ -30,10 +32,11 @@ impl<'a> Cluster<'a> {
         }
     }
 
-    pub(super) fn push(&mut self, event: &'a RawEvent, match_reason: MatchReason) {
+    pub(super) fn push(&mut self, index: usize, event: &'a RawEvent, match_reason: MatchReason) {
         self.min_started_at = self.min_started_at.min(event.started_at_utc);
         self.max_started_at = self.max_started_at.max(event.started_at_utc);
         self.members.push(ClusterMember {
+            index,
             event,
             match_reason,
         });
@@ -45,9 +48,11 @@ impl<'a> Cluster<'a> {
 
     pub(super) fn evaluate_candidate(
         &self,
+        cand_index: usize,
         candidate: &RawEvent,
         config: DedupeConfig,
         overrides: &HashMap<(i64, i64), OverrideAction>,
+        coalesce_pairs: &HashSet<(usize, usize)>,
     ) -> Option<MatchReason> {
         let mut forced_merge = false;
         if let Some(cand_id) = candidate.id {
@@ -70,6 +75,24 @@ impl<'a> Cluster<'a> {
             return Some(MatchReason::Manual);
         }
 
+        // Check opt-in paused-segment coalescing for consecutive same-source splits.
+        if !coalesce_pairs.is_empty() {
+            let is_coalesced_segment = self.members.iter().any(|m| {
+                if m.event.source != candidate.source {
+                    return false;
+                }
+                let key = if m.index <= cand_index {
+                    (m.index, cand_index)
+                } else {
+                    (cand_index, m.index)
+                };
+                coalesce_pairs.contains(&key)
+            });
+            if is_coalesced_segment {
+                return Some(MatchReason::IntervalWindow);
+            }
+        }
+
         // Same-source repeat guard: prevent merging genuine back-to-back plays from same source.
         for m in &self.members {
             if m.event.source == candidate.source
@@ -83,7 +106,6 @@ impl<'a> Cluster<'a> {
         let has_cluster_interval = self.members.iter().any(|m| m.event.ended_at_utc.is_some());
 
         match (candidate.ended_at_utc, has_cluster_interval) {
-            // Incoming point event against a cluster containing an interval event.
             (None, true) => {
                 let in_envelope = self.members.iter().any(|m| {
                     if let Some(end) = m.event.ended_at_utc {
@@ -99,7 +121,6 @@ impl<'a> Cluster<'a> {
                 });
                 in_envelope.then_some(MatchReason::IntervalWindow)
             }
-            // Incoming interval event against a cluster of point events.
             (Some(cand_end), false) => {
                 let all_points_fit = self.members.iter().all(|m| {
                     point_in_interval(
@@ -111,7 +132,6 @@ impl<'a> Cluster<'a> {
                 });
                 all_points_fit.then_some(MatchReason::IntervalWindow)
             }
-            // Point-vs-point or interval-vs-interval: complete-linkage window bound.
             (None, false) | (Some(_), true) => {
                 let new_min = self.min_started_at.min(candidate.started_at_utc);
                 let new_max = self.max_started_at.max(candidate.started_at_utc);
@@ -129,6 +149,7 @@ fn point_in_interval(point: i64, start: i64, end: i64, grace_secs: i64) -> bool 
 
 pub(super) fn materialize_cluster(
     mut cluster: Cluster<'_>,
+    same_source_secs: i64,
 ) -> (MaterializedListen, Vec<DedupeMatchSample>) {
     cluster.members.sort_by_key(|m| {
         (
@@ -146,7 +167,30 @@ pub(super) fn materialize_cluster(
             .filter(|s| !s.is_empty())
             .cloned()
     });
-    let ms_played = cluster.members.iter().find_map(|m| m.event.ms_played);
+
+    // Sum `ms_played` across coalesced same-source paused segments (distinct timestamps beyond
+    // `same_source_secs`) from the primary source; otherwise take highest-priority non-null duration.
+    let primary_segments: Vec<&RawEvent> = cluster
+        .members
+        .iter()
+        .map(|m| m.event)
+        .filter(|e| e.source == primary.source && e.ms_played.is_some())
+        .collect();
+    let ms_played = if primary_segments.len() > 1
+        && primary_segments
+            .windows(2)
+            .any(|w| (w[1].started_at_utc - w[0].started_at_utc).abs() > same_source_secs)
+    {
+        Some(
+            primary_segments
+                .iter()
+                .filter_map(|e| e.ms_played)
+                .fold(0i64, i64::saturating_add),
+        )
+    } else {
+        cluster.members.iter().find_map(|m| m.event.ms_played)
+    };
+
     let skipped = cluster.members.iter().find_map(|m| m.event.skipped);
     let spotify_uri = cluster
         .members
@@ -195,7 +239,6 @@ pub(super) fn materialize_cluster(
         let match_reason = if idx == 0 {
             MatchReason::Primary
         } else if member.match_reason == MatchReason::Primary {
-            // The initial seed of the cluster was displaced by a higher-priority source.
             if primary.ended_at_utc.is_some() != member.event.ended_at_utc.is_some() {
                 MatchReason::IntervalWindow
             } else {

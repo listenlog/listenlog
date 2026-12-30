@@ -140,6 +140,7 @@ fn dedupe_transaction_export_coalesce_and_stats_work_end_to_end() {
         window_secs: 200,
         grace_secs: 75,
         same_source_secs: 5,
+        coalesce_paused_secs: 0,
     };
     let dry = store
         .run_dedupe(custom_cfg, true, false, 10, &sink)

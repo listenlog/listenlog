@@ -164,6 +164,10 @@ pub struct DedupeArgs {
     #[arg(long)]
     pub same_source_secs: Option<i64>,
 
+    /// Optional max pause gap (secs) to coalesce consecutive same-source split plays (0 = off)
+    #[arg(long)]
+    pub coalesce_paused_secs: Option<i64>,
+
     /// Persist the resolved threshold flags to db_meta as defaults for future runs
     #[arg(long)]
     pub save_defaults: bool,

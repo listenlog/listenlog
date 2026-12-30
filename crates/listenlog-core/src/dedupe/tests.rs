@@ -129,3 +129,53 @@ fn manual_overrides_force_split_and_force_merge() {
             .any(|s| s.raw_event_id == 3 && s.match_reason == MatchReason::Manual)
     );
 }
+
+#[test]
+fn paused_segment_coalescing_sums_ms_when_no_intervening_tracks() {
+    let seg1 = make_event(
+        1,
+        SourceKind::SpotifyExtended,
+        1_000,
+        Some(1_091),
+        Some(91_538),
+    );
+    let seg2 = make_event(
+        2,
+        SourceKind::SpotifyExtended,
+        1_960,
+        Some(2_111),
+        Some(151_591),
+    );
+
+    // Off by default -> 2 separate listens
+    let off = deduplicate(
+        &[seg1.clone(), seg2.clone()],
+        &[],
+        DedupeConfig::default(),
+        10,
+    );
+    assert_eq!(off.listens.len(), 2);
+
+    // Opt-in 30 min gap -> 1 listen with summed duration (91_538 + 151_591 = 243_129)
+    let cfg = DedupeConfig {
+        coalesce_paused_secs: 1_800,
+        ..DedupeConfig::default()
+    };
+    let on = deduplicate(&[seg1.clone(), seg2.clone()], &[], cfg, 10);
+    assert_eq!(on.listens.len(), 1);
+    assert_eq!(on.listens[0].listen.ms_played, Some(243_129));
+    assert_eq!(on.listens[0].sources.len(), 2);
+
+    // With an intervening track in between -> NOT coalesced!
+    let mut other = make_event(
+        3,
+        SourceKind::SpotifyExtended,
+        1_300,
+        Some(1_500),
+        Some(200_000),
+    );
+    other.track_raw = "Yellow".to_string();
+    other.track_norm = normalize_key("Yellow");
+    let with_intervening = deduplicate(&[seg1, other, seg2], &[], cfg, 10);
+    assert_eq!(with_intervening.listens.len(), 3);
+}

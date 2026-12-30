@@ -66,6 +66,9 @@ impl SqliteStore {
             same_source_secs: self
                 .read_meta_i64("dedupe_same_source_secs")?
                 .unwrap_or(defaults.same_source_secs),
+            coalesce_paused_secs: self
+                .read_meta_i64("dedupe_coalesce_paused_secs")?
+                .unwrap_or(defaults.coalesce_paused_secs),
         })
     }
 
@@ -106,6 +109,10 @@ pub(crate) fn write_dedupe_meta(
         (
             "dedupe_same_source_secs",
             config.same_source_secs.to_string(),
+        ),
+        (
+            "dedupe_coalesce_paused_secs",
+            config.coalesce_paused_secs.to_string(),
         ),
     ];
     let mut stmt =

@@ -24,9 +24,16 @@ pub fn run_dedupe(ctx: &RunContext, args: &DedupeArgs) -> Result<(), CliError> {
         window_secs: args.window_secs.unwrap_or(stored.window_secs),
         grace_secs: args.grace_secs.unwrap_or(stored.grace_secs),
         same_source_secs: args.same_source_secs.unwrap_or(stored.same_source_secs),
+        coalesce_paused_secs: args
+            .coalesce_paused_secs
+            .unwrap_or(stored.coalesce_paused_secs),
     };
 
-    if config.window_secs < 0 || config.grace_secs < 0 || config.same_source_secs < 0 {
+    if config.window_secs < 0
+        || config.grace_secs < 0
+        || config.same_source_secs < 0
+        || config.coalesce_paused_secs < 0
+    {
         return Err(CliError::Validation(
             "dedupe threshold flags must be non-negative".to_string(),
         ));
@@ -54,13 +61,14 @@ pub fn run_dedupe(ctx: &RunContext, args: &DedupeArgs) -> Result<(), CliError> {
         let mode = if report.dry_run { " (dry-run)" } else { "" };
         if ctx.verbose {
             println!(
-                "Dedupe{mode}: raw={}, canonical={}, merged={} (window={}s, grace={}s, same_source={}s)",
+                "Dedupe{mode}: raw={}, canonical={}, merged={} (window={}s, grace={}s, same_source={}s, coalesce_paused={}s)",
                 fmt_count(report.raw_events_scanned),
                 fmt_count(report.canonical_listens),
                 fmt_count(report.duplicates_merged),
                 config.window_secs,
                 config.grace_secs,
-                config.same_source_secs
+                config.same_source_secs,
+                config.coalesce_paused_secs
             );
             if report.defaults_saved {
                 println!("Saved defaults to db_meta.");

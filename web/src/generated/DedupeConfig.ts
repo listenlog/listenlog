@@ -3,4 +3,8 @@
 /**
  * Threshold parameters controlling deterministic deduplication.
  */
-export type DedupeConfig = { window_secs: number, grace_secs: number, same_source_secs: number, };
+export type DedupeConfig = { window_secs: number, grace_secs: number, same_source_secs: number, 
+/**
+ * Optional max pause gap (secs) to coalesce consecutive same-source split plays (`0` = off).
+ */
+coalesce_paused_secs: number, };
