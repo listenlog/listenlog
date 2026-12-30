@@ -187,6 +187,43 @@ pub struct DedupeArgs {
     /// Number of merged pairs to display for inspection
     #[arg(long, default_value_t = 10)]
     pub show_samples: usize,
+
+    /// Optional override management subcommand (`override merge|split|list|remove`)
+    #[command(subcommand)]
+    pub action: Option<DedupeSubcommand>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum DedupeSubcommand {
+    /// Manage durable force_merge / force_split deduplication overrides
+    Override(DedupeOverrideArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct DedupeOverrideArgs {
+    #[command(subcommand)]
+    pub command: OverrideCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum OverrideCommand {
+    /// Force two raw events to merge into the same canonical listen
+    Merge {
+        raw_event_id_a: i64,
+        raw_event_id_b: i64,
+    },
+    /// Force two raw events to remain separate canonical listens
+    Split {
+        raw_event_id_a: i64,
+        raw_event_id_b: i64,
+    },
+    /// List all saved manual deduplication overrides
+    List,
+    /// Remove a saved manual deduplication override
+    Remove {
+        raw_event_id_a: i64,
+        raw_event_id_b: i64,
+    },
 }
 
 #[derive(Debug, Args)]

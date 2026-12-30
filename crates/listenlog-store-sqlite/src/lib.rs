@@ -6,6 +6,7 @@ mod dedupe;
 mod error;
 mod import;
 mod migrate;
+mod overrides;
 mod phase1b;
 mod queries;
 

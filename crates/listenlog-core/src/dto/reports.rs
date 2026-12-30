@@ -173,6 +173,20 @@ pub struct LibraryStats {
     pub top_tracks: Vec<RankedCount>,
 }
 
+/// Durable manual deduplication override stored in `dedupe_overrides`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/generated/"))]
+pub struct DedupeOverrideEntry {
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub raw_event_id_a: i64,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub raw_event_id_b: i64,
+    pub action: String,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub created_at_utc: i64,
+}
+
 /// Database health and integrity summary for `listenlog doctor`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]

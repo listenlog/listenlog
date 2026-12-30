@@ -175,4 +175,18 @@ fn dedupe_transaction_export_coalesce_and_stats_work_end_to_end() {
     assert_eq!(stats.raw_events, 4);
     assert_eq!(stats.canonical_listens, 3);
     assert_eq!(stats.sources.len(), 2);
+
+    // Durable override CRUD: split merged raw events 1 and 3 -> canonical count becomes 4
+    let entry = store
+        .upsert_dedupe_override(3, 1, listenlog_core::OverrideAction::ForceSplit)
+        .expect("upsert override");
+    assert_eq!((entry.raw_event_id_a, entry.raw_event_id_b), (1, 3));
+    assert_eq!(store.list_dedupe_overrides().expect("list").len(), 1);
+    let after_split = store
+        .run_dedupe(custom_cfg, false, false, 0, &sink)
+        .expect("rebuild");
+    assert_eq!(after_split.canonical_listens, 4);
+
+    assert!(store.remove_dedupe_override(1, 3).expect("remove"));
+    assert!(store.list_dedupe_overrides().expect("list").is_empty());
 }

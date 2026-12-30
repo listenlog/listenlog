@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 pub use crate::model::{DedupeConfig, ExportFormat, MatchReason, SourceKind};
 pub use crate::progress::ProgressEvent;
 pub use reports::{
-    DedupeMatchSample, DedupeReport, DoctorReport, ExportConfig, ExportReport, ImportBatchReport,
-    LibraryStats, ParseWarning, RankedCount, SourceBreakdown,
+    DedupeMatchSample, DedupeOverrideEntry, DedupeReport, DoctorReport, ExportConfig, ExportReport,
+    ImportBatchReport, LibraryStats, ParseWarning, RankedCount, SourceBreakdown,
 };
 
 /// Canonical deduplicated play materialized in `listens`.
@@ -77,6 +77,7 @@ mod ts_tests {
         ImportBatchReport::export_all(&cfg).expect("export ImportBatchReport");
         DedupeMatchSample::export_all(&cfg).expect("export DedupeMatchSample");
         DedupeReport::export_all(&cfg).expect("export DedupeReport");
+        DedupeOverrideEntry::export_all(&cfg).expect("export DedupeOverrideEntry");
         ExportConfig::export_all(&cfg).expect("export ExportConfig");
         ExportReport::export_all(&cfg).expect("export ExportReport");
         SourceBreakdown::export_all(&cfg).expect("export SourceBreakdown");
