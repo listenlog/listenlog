@@ -80,6 +80,17 @@ pub(super) fn fetch_lastfm_page(
         }
 
         if !status.is_success() {
+            if let Ok(json) = serde_json::from_slice::<Value>(&body)
+                && let Some(err_code) = json.get("error").and_then(Value::as_i64)
+            {
+                let err_msg = json
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("unknown Last.fm API error");
+                return Err(IoError::Api(format!(
+                    "Last.fm HTTP {status} (error {err_code}: {err_msg})"
+                )));
+            }
             return Err(IoError::Api(format!("Last.fm HTTP {status}")));
         }
 
