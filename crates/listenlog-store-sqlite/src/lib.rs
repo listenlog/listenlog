@@ -2,12 +2,124 @@
 
 //! SQLite WAL persistence, schema migrations, and canonical deduplication transactions for ListenLog.
 
-pub use listenlog_core::VERSION;
+mod dedupe;
+mod error;
+mod import;
+mod migrate;
+mod queries;
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn sqlite_crate_links_core() {
-        assert!(!super::VERSION.is_empty());
+use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use listenlog_core::DedupeConfig;
+use rusqlite::{Connection, TransactionBehavior};
+
+pub use error::StoreError;
+pub use import::{MAX_REPORT_WARNINGS, MAX_STORED_WARNINGS_PER_BATCH};
+pub use migrate::CURRENT_SCHEMA_VERSION;
+
+/// Synchronous `rusqlite` store backed by a single WAL-mode SQLite database.
+pub struct SqliteStore {
+    pub(crate) conn: Connection,
+}
+
+impl SqliteStore {
+    /// Opens (or creates) a SQLite database at `path`, creating parent directories as needed,
+    /// applying WAL pragmas, and running forward-only `PRAGMA user_version` migrations.
+    pub fn open(path: &Path) -> Result<Self, StoreError> {
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent)?;
+        }
+        let mut conn = Connection::open(path)?;
+        migrate::apply_pragmas(&conn)?;
+        migrate::run_migrations(&mut conn)?;
+        Ok(Self { conn })
+    }
+
+    /// Opens an in-memory SQLite database with full pragmas and schema migrations applied.
+    pub fn open_in_memory() -> Result<Self, StoreError> {
+        let mut conn = Connection::open_in_memory()?;
+        migrate::apply_pragmas(&conn)?;
+        migrate::run_migrations(&mut conn)?;
+        Ok(Self { conn })
+    }
+
+    /// Returns the current `PRAGMA user_version`.
+    pub fn schema_version(&self) -> Result<u32, StoreError> {
+        migrate::read_user_version(&self.conn)
+    }
+
+    /// Reads the saved deduplication thresholds from `db_meta`, falling back to defaults.
+    pub fn read_dedupe_config(&self) -> Result<DedupeConfig, StoreError> {
+        let defaults = DedupeConfig::default();
+        Ok(DedupeConfig {
+            window_secs: self
+                .read_meta_i64("dedupe_window_secs")?
+                .unwrap_or(defaults.window_secs),
+            grace_secs: self
+                .read_meta_i64("dedupe_grace_secs")?
+                .unwrap_or(defaults.grace_secs),
+            same_source_secs: self
+                .read_meta_i64("dedupe_same_source_secs")?
+                .unwrap_or(defaults.same_source_secs),
+        })
+    }
+
+    /// Persists deduplication thresholds into `db_meta` inside a `BEGIN IMMEDIATE` transaction.
+    pub fn save_dedupe_config(&mut self, config: DedupeConfig) -> Result<(), StoreError> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        write_dedupe_meta(&tx, config)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub(crate) fn read_meta_i64(&self, key: &str) -> Result<Option<i64>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT value FROM db_meta WHERE key = ?1")?;
+        let mut rows = stmt.query([key])?;
+        if let Some(row) = rows.next()? {
+            let val: String = row.get(0)?;
+            let parsed = val
+                .parse::<i64>()
+                .map_err(|err| StoreError::InvalidData(format!("db_meta.{key}='{val}': {err}")))?;
+            Ok(Some(parsed))
+        } else {
+            Ok(None)
+        }
     }
 }
+
+pub(crate) fn write_dedupe_meta(
+    tx: &rusqlite::Transaction<'_>,
+    config: DedupeConfig,
+) -> Result<(), StoreError> {
+    let pairs = [
+        ("dedupe_window_secs", config.window_secs.to_string()),
+        ("dedupe_grace_secs", config.grace_secs.to_string()),
+        (
+            "dedupe_same_source_secs",
+            config.same_source_secs.to_string(),
+        ),
+    ];
+    let mut stmt =
+        tx.prepare("INSERT INTO db_meta (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value")?;
+    for (k, v) in pairs {
+        stmt.execute([k, v.as_str()])?;
+    }
+    Ok(())
+}
+
+pub(crate) fn now_utc_secs() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,260 @@
+use std::collections::BTreeMap;
+use std::str::FromStr;
+
+use listenlog_core::SourceKind;
+use listenlog_core::dto::{
+    CanonicalListen, ExportConfig, LibraryStats, RankedCount, SourceBreakdown,
+};
+use rusqlite::types::Value as SqlValue;
+use rusqlite::{params, params_from_iter};
+
+use crate::SqliteStore;
+use crate::error::StoreError;
+
+impl SqliteStore {
+    /// Queries canonical listens matching `ExportConfig` (date bounds, provenance source filter,
+    /// `exclude_skipped`, and `COALESCE(ms_played, default_ms) >= min_ms`).
+    pub fn query_listens_for_export(
+        &self,
+        config: &ExportConfig,
+    ) -> Result<Vec<CanonicalListen>, StoreError> {
+        let mut sql = String::from(
+            "SELECT l.id, l.started_at_utc, l.ms_played, l.skipped, l.artist, l.album, l.track,
+                    l.artist_norm, l.track_norm, l.primary_source, l.source_count,
+                    l.spotify_uri, l.yt_video_id, l.recording_mbid, l.release_mbid, l.artist_mbid
+             FROM listens l
+             WHERE COALESCE(l.ms_played, ?) >= ?",
+        );
+
+        let mut bind: Vec<SqlValue> = vec![
+            SqlValue::Integer(config.default_ms.unwrap_or(0)),
+            SqlValue::Integer(config.min_ms),
+        ];
+
+        if let Some(from) = config.from_utc {
+            sql.push_str(" AND l.started_at_utc >= ?");
+            bind.push(SqlValue::Integer(from));
+        }
+        if let Some(to) = config.to_utc {
+            sql.push_str(" AND l.started_at_utc <= ?");
+            bind.push(SqlValue::Integer(to));
+        }
+        if config.exclude_skipped {
+            sql.push_str(" AND (l.skipped IS NULL OR l.skipped != 1)");
+        }
+        if !config.sources.is_empty() {
+            let placeholders = vec!["?"; config.sources.len()].join(", ");
+            sql.push_str(&format!(
+                " AND EXISTS (
+                    SELECT 1 FROM listen_sources ls
+                    JOIN raw_events re ON re.id = ls.raw_event_id
+                    WHERE ls.listen_id = l.id AND re.source IN ({placeholders})
+                  )"
+            ));
+            for src in &config.sources {
+                bind.push(SqlValue::Text(src.as_str().to_string()));
+            }
+        }
+
+        sql.push_str(" ORDER BY l.started_at_utc ASC, l.id ASC");
+
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map(params_from_iter(bind), |row| {
+            let skipped_int: Option<i64> = row.get(3)?;
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, Option<i64>>(2)?,
+                skipped_int.map(|v| v != 0),
+                row.get::<_, String>(4)?,
+                row.get::<_, Option<String>>(5)?,
+                row.get::<_, String>(6)?,
+                row.get::<_, String>(7)?,
+                row.get::<_, String>(8)?,
+                row.get::<_, String>(9)?,
+                row.get::<_, i64>(10)?,
+                row.get::<_, Option<String>>(11)?,
+                row.get::<_, Option<String>>(12)?,
+                row.get::<_, Option<String>>(13)?,
+                row.get::<_, Option<String>>(14)?,
+                row.get::<_, Option<String>>(15)?,
+            ))
+        })?;
+
+        let mut listens = Vec::new();
+        for r in rows {
+            let (
+                id,
+                started_at_utc,
+                ms_played,
+                skipped,
+                artist,
+                album,
+                track,
+                artist_norm,
+                track_norm,
+                primary_source_str,
+                source_count,
+                spotify_uri,
+                yt_video_id,
+                recording_mbid,
+                release_mbid,
+                artist_mbid,
+            ) = r?;
+            listens.push(CanonicalListen {
+                id,
+                started_at_utc,
+                ms_played,
+                skipped,
+                artist,
+                album,
+                track,
+                artist_norm,
+                track_norm,
+                primary_source: SourceKind::from_str(&primary_source_str)?,
+                source_count,
+                spotify_uri,
+                yt_video_id,
+                recording_mbid,
+                release_mbid,
+                artist_mbid,
+            });
+        }
+        Ok(listens)
+    }
+
+    /// Computes library summary metrics, per-source breakdown, and top N artists/tracks.
+    pub fn query_stats(
+        &self,
+        from_utc: Option<i64>,
+        to_utc: Option<i64>,
+        top_n: usize,
+    ) -> Result<LibraryStats, StoreError> {
+        let from_bound = from_utc.unwrap_or(i64::MIN);
+        let to_bound = to_utc.unwrap_or(i64::MAX);
+
+        let raw_events: u64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM raw_events WHERE started_at_utc BETWEEN ?1 AND ?2",
+            params![from_bound, to_bound],
+            |row| row.get::<_, i64>(0),
+        )? as u64;
+
+        let (canonical_listens, earliest_utc, latest_utc): (u64, Option<i64>, Option<i64>) =
+            self.conn.query_row(
+                "SELECT COUNT(*), MIN(started_at_utc), MAX(started_at_utc)
+                 FROM listens
+                 WHERE started_at_utc BETWEEN ?1 AND ?2",
+                params![from_bound, to_bound],
+                |row| Ok((row.get::<_, i64>(0)? as u64, row.get(1)?, row.get(2)?)),
+            )?;
+
+        let dedupe_ratio = if raw_events == 0 {
+            0.0
+        } else {
+            (raw_events.saturating_sub(canonical_listens)) as f64 / raw_events as f64
+        };
+
+        let mut by_source: BTreeMap<SourceKind, (u64, u64)> = BTreeMap::new();
+        {
+            let mut stmt = self.conn.prepare(
+                "SELECT source, COUNT(*) FROM raw_events
+                 WHERE started_at_utc BETWEEN ?1 AND ?2
+                 GROUP BY source",
+            )?;
+            let rows = stmt.query_map(params![from_bound, to_bound], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)? as u64))
+            })?;
+            for r in rows {
+                let (src_str, count) = r?;
+                let src = SourceKind::from_str(&src_str)?;
+                by_source.entry(src).or_default().0 = count;
+            }
+        }
+        {
+            let mut stmt = self.conn.prepare(
+                "SELECT primary_source, COUNT(*) FROM listens
+                 WHERE started_at_utc BETWEEN ?1 AND ?2
+                 GROUP BY primary_source",
+            )?;
+            let rows = stmt.query_map(params![from_bound, to_bound], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)? as u64))
+            })?;
+            for r in rows {
+                let (src_str, count) = r?;
+                let src = SourceKind::from_str(&src_str)?;
+                by_source.entry(src).or_default().1 = count;
+            }
+        }
+
+        let sources = by_source
+            .into_iter()
+            .map(|(source, (raw_events, primary_listens))| SourceBreakdown {
+                source,
+                raw_events,
+                primary_listens,
+            })
+            .collect();
+
+        let top_artists = self.query_top_artists(from_bound, to_bound, top_n)?;
+        let top_tracks = self.query_top_tracks(from_bound, to_bound, top_n)?;
+
+        Ok(LibraryStats {
+            raw_events,
+            canonical_listens,
+            dedupe_ratio,
+            earliest_utc,
+            latest_utc,
+            sources,
+            top_artists,
+            top_tracks,
+        })
+    }
+
+    fn query_top_artists(
+        &self,
+        from_bound: i64,
+        to_bound: i64,
+        top_n: usize,
+    ) -> Result<Vec<RankedCount>, StoreError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT MIN(artist), COUNT(*) AS c
+             FROM listens
+             WHERE started_at_utc BETWEEN ?1 AND ?2
+             GROUP BY artist_norm
+             ORDER BY c DESC, MIN(artist) ASC
+             LIMIT ?3",
+        )?;
+        let rows = stmt.query_map(params![from_bound, to_bound, top_n as i64], |row| {
+            Ok(RankedCount {
+                label: row.get(0)?,
+                secondary: None,
+                play_count: row.get::<_, i64>(1)? as u64,
+            })
+        })?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    fn query_top_tracks(
+        &self,
+        from_bound: i64,
+        to_bound: i64,
+        top_n: usize,
+    ) -> Result<Vec<RankedCount>, StoreError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT MIN(track), MIN(artist), COUNT(*) AS c
+             FROM listens
+             WHERE started_at_utc BETWEEN ?1 AND ?2
+             GROUP BY artist_norm, track_norm
+             ORDER BY c DESC, MIN(track) ASC
+             LIMIT ?3",
+        )?;
+        let rows = stmt.query_map(params![from_bound, to_bound, top_n as i64], |row| {
+            Ok(RankedCount {
+                label: row.get(0)?,
+                secondary: Some(row.get(1)?),
+                play_count: row.get::<_, i64>(2)? as u64,
+            })
+        })?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+}
