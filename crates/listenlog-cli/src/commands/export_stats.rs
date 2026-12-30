@@ -39,7 +39,14 @@ pub fn run_export(ctx: &RunContext, args: &ExportArgs) -> Result<(), CliError> {
 
     let store = SqliteStore::open(&ctx.db_path)?;
     let listens = store.query_listens_for_export(&cfg)?;
-    let report = write_export_file(&listens, &cfg, &args.output, args.force, ctx.sink.as_ref())?;
+    let report = write_export_file(&listens, &cfg, &args.output, args.force, &ctx.sink)?;
+    ctx.sink.clear();
+    tracing::info!(
+        format = %report.format,
+        listens = report.listens_exported,
+        chunks = report.chunks_written,
+        "export finished"
+    );
 
     if ctx.json {
         emit_json(&report)?;

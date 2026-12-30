@@ -4,6 +4,7 @@
 
 mod cli;
 mod commands;
+mod logging;
 mod progress;
 
 use std::process::ExitCode;
@@ -16,6 +17,8 @@ use crate::cli::{Cli, Command};
 use crate::commands::{CliError, RunContext};
 
 fn main() -> ExitCode {
+    let _log_guard = logging::init_logging();
+
     let interrupted = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&interrupted);
     let _ = ctrlc::set_handler(move || {

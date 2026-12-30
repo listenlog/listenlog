@@ -25,6 +25,11 @@ fn parses_spotify_zip_and_skips_noise_entries() {
             .expect("video");
         zip.write_all(b"[]").expect("write video");
 
+        zip.start_file("Spotify Account Data/StreamingHistory_podcast_0.json", opts)
+            .expect("podcast");
+        zip.write_all(br#"[{"endTime":"2024-03-01 10:00","podcastName":"Pod","episodeName":"Ep1","msPlayed":60000}]"#)
+            .expect("write podcast");
+
         zip.start_file(
             "Spotify Extended Streaming History/Streaming_History_Audio_0.json",
             opts,

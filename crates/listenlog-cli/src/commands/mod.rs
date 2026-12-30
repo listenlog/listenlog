@@ -7,10 +7,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use directories::ProjectDirs;
-use listenlog_core::{NoopProgressSink, ProgressSink};
 use thiserror::Error;
 
-use crate::progress::IndicatifSink;
+use crate::progress::CliProgress;
 
 /// CLI error categories mapped to SPEC-API §1 exit codes (`1`, `2`, `130`).
 #[derive(Debug, Error)]
@@ -60,7 +59,7 @@ pub struct RunContext {
     pub json: bool,
     pub quiet: bool,
     pub interrupted: Arc<AtomicBool>,
-    pub sink: Box<dyn ProgressSink>,
+    pub sink: CliProgress,
 }
 
 impl RunContext {
@@ -71,11 +70,7 @@ impl RunContext {
         interrupted: Arc<AtomicBool>,
     ) -> Result<Self, CliError> {
         let db_path = resolve_db_path(db)?;
-        let sink: Box<dyn ProgressSink> = if json || quiet {
-            Box::new(NoopProgressSink)
-        } else {
-            Box::new(IndicatifSink::new())
-        };
+        let sink = CliProgress::new(!json && !quiet);
         Ok(Self {
             db_path,
             json,

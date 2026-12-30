@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+use std::path::Path;
 use std::time::Instant;
 
 use listenlog_core::dto::{DedupeReport, ImportBatchReport};
@@ -24,6 +26,12 @@ pub fn run_import(ctx: &RunContext, args: &ImportArgs) -> Result<(), CliError> {
         ));
     }
 
+    tracing::info!(
+        files = files.len(),
+        dry_run = args.dry_run,
+        "starting import"
+    );
+
     let hint: SourceHint = args.source.into();
     let mut store = if args.dry_run {
         None
@@ -38,7 +46,7 @@ pub fn run_import(ctx: &RunContext, args: &ImportArgs) -> Result<(), CliError> {
         ctx.check_interrupted()?;
         let origin = file.display().to_string();
 
-        match parse_input_path(&file, hint, ctx.sink.as_ref()) {
+        match parse_input_path(&file, hint, &ctx.sink) {
             Ok(parsed_batches) => {
                 for parsed in parsed_batches {
                     ctx.check_interrupted()?;
@@ -49,7 +57,7 @@ pub fn run_import(ctx: &RunContext, args: &ImportArgs) -> Result<(), CliError> {
                             &parsed.outcome.events,
                             parsed.outcome.skipped,
                             &parsed.outcome.warnings,
-                            ctx.sink.as_ref(),
+                            &ctx.sink,
                         )?;
                         batches.push(report);
                     } else {
@@ -77,7 +85,7 @@ pub fn run_import(ctx: &RunContext, args: &ImportArgs) -> Result<(), CliError> {
             Err(err) => {
                 had_failure = true;
                 let msg = err.to_string();
-                eprintln!("error importing {origin}: {msg}");
+                tracing::error!(origin = %origin, error = %msg, "file import failed");
                 if let Some(ref mut db) = store {
                     let report = db.record_failed_batch(None, &origin, &msg)?;
                     batches.push(report);
@@ -105,13 +113,26 @@ pub fn run_import(ctx: &RunContext, args: &ImportArgs) -> Result<(), CliError> {
     let dedupe = if !args.dry_run && !args.no_dedupe {
         if let Some(ref mut db) = store {
             let cfg = db.read_dedupe_config()?;
-            Some(db.run_dedupe(cfg, false, false, 0, ctx.sink.as_ref())?)
+            Some(db.run_dedupe(cfg, false, false, 0, &ctx.sink)?)
         } else {
             None
         }
     } else {
         None
     };
+
+    ctx.sink.clear();
+
+    let elapsed_secs = started.elapsed().as_secs_f64();
+    let total_read: u64 = batches.iter().map(|b| b.events_read).sum();
+    let total_inserted: u64 = batches.iter().map(|b| b.events_inserted).sum();
+    tracing::info!(
+        batches = batches.len(),
+        read = total_read,
+        inserted = total_inserted,
+        elapsed_ms = (elapsed_secs * 1000.0) as u64,
+        "import finished"
+    );
 
     let output = ImportOutput {
         dry_run: args.dry_run,
@@ -122,7 +143,7 @@ pub fn run_import(ctx: &RunContext, args: &ImportArgs) -> Result<(), CliError> {
     if ctx.json {
         emit_json(&output)?;
     } else if !ctx.quiet {
-        print_import_summary(&output, started.elapsed().as_secs_f64());
+        print_import_summary(&output, elapsed_secs);
     }
 
     if had_failure {
@@ -138,17 +159,38 @@ fn print_import_summary(output: &ImportOutput, elapsed_secs: f64) {
     let total_inserted: u64 = output.batches.iter().map(|b| b.events_inserted).sum();
     let total_skipped: u64 = output.batches.iter().map(|b| b.events_skipped).sum();
     let total_warnings: u64 = output.batches.iter().map(|b| b.warning_count).sum();
-    let rate = if elapsed_secs > 0.0 {
-        total_read as f64 / elapsed_secs
+    let rate = if elapsed_secs > 0.05 {
+        (total_read as f64 / elapsed_secs).round() as u64
     } else {
-        total_read as f64
+        total_read
     };
 
     let mode = if output.dry_run { " (dry-run)" } else { "" };
     println!(
-        "Imported {} batch(es){mode}: read={total_read}, inserted={total_inserted}, skipped={total_skipped}, warnings={total_warnings} ({rate:.0} events/s)",
+        "Imported {} batch(es){mode} in {elapsed_secs:.1}s: read={total_read}, inserted={total_inserted}, skipped={total_skipped}, warnings={total_warnings} ({rate} events/s)",
         output.batches.len()
     );
+
+    // Print top-level archive rollup when more than 1 archive/file was processed.
+    let mut by_archive: BTreeMap<String, (u64, u64, u64)> = BTreeMap::new();
+    for b in &output.batches {
+        let top = b.origin.split("::").next().unwrap_or(&b.origin);
+        let name = Path::new(top)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or(top)
+            .to_string();
+        let entry = by_archive.entry(name).or_default();
+        entry.0 += 1;
+        entry.1 += b.events_read;
+        entry.2 += b.events_inserted;
+    }
+    if by_archive.len() > 1 {
+        for (name, (count, read, inserted)) in by_archive {
+            println!("  {name}: {count} file(s), read={read}, inserted={inserted}");
+        }
+    }
+
     if let Some(ref d) = output.dedupe {
         println!(
             "Dedupe complete: raw={}, canonical={}, merged={}",

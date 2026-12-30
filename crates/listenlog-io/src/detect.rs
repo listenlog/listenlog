@@ -38,7 +38,10 @@ pub fn is_zip_noise_entry(entry_name: &str) -> bool {
     let Some(base) = Path::new(entry_name).file_name().and_then(|s| s.to_str()) else {
         return true;
     };
-    if base.starts_with('.') || base.starts_with("Streaming_History_Video_") {
+    if base.starts_with('.')
+        || base.starts_with("Streaming_History_Video_")
+        || base.starts_with("StreamingHistory_podcast_")
+    {
         return true;
     }
     let lower = base.to_ascii_lowercase();

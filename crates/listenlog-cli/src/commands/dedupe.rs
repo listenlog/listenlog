@@ -37,8 +37,16 @@ pub fn run_dedupe(ctx: &RunContext, args: &DedupeArgs) -> Result<(), CliError> {
         args.dry_run,
         args.save_defaults,
         args.show_samples,
-        ctx.sink.as_ref(),
+        &ctx.sink,
     )?;
+    ctx.sink.clear();
+    tracing::info!(
+        raw = report.raw_events_scanned,
+        canonical = report.canonical_listens,
+        merged = report.duplicates_merged,
+        dry_run = report.dry_run,
+        "dedupe finished"
+    );
 
     if ctx.json {
         emit_json(&report)?;
