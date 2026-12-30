@@ -1,10 +1,12 @@
 mod cluster;
+pub mod fuzzy;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::dto::{CanonicalListen, DedupeMatchSample};
 use crate::model::{DedupeConfig, MatchReason, RawEvent, SourceKind};
 use cluster::{Cluster, materialize_cluster};
+pub use fuzzy::jaro_winkler;
 
 /// Durable manual override action stored in `dedupe_overrides`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -37,7 +39,7 @@ pub struct MaterializedListen {
 }
 
 /// Complete deterministic output of the pure deduplication engine.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DedupeOutput {
     pub listens: Vec<MaterializedListen>,
     pub samples: Vec<DedupeMatchSample>,
@@ -67,10 +69,12 @@ pub fn deduplicate(
 
     let mut partitions: BTreeMap<(&str, &str), Vec<(usize, &RawEvent)>> = BTreeMap::new();
     for (idx, event) in events.iter().enumerate() {
-        partitions
-            .entry((event.artist_norm.as_str(), event.track_norm.as_str()))
-            .or_default()
-            .push((idx, event));
+        let key = if config.fuzzy_enabled {
+            (event.artist_norm.as_str(), "")
+        } else {
+            (event.artist_norm.as_str(), event.track_norm.as_str())
+        };
+        partitions.entry(key).or_default().push((idx, event));
     }
 
     let mut materialized = Vec::new();
@@ -87,12 +91,12 @@ pub fn deduplicate(
                 .filter_map(|(idx, cluster)| {
                     cluster
                         .evaluate_candidate(ev_idx, event, config, &override_map, &coalesce_pairs)
-                        .map(|reason| (idx, reason, cluster.anchor_distance(event)))
+                        .map(|(reason, conf)| (idx, reason, conf, cluster.anchor_distance(event)))
                 })
-                .min_by_key(|&(idx, _, dist)| (dist, idx));
+                .min_by_key(|&(idx, _, _, dist)| (dist, idx));
 
-            if let Some((idx, reason, _)) = best {
-                clusters[idx].push(ev_idx, event, reason);
+            if let Some((idx, reason, conf, _)) = best {
+                clusters[idx].push(ev_idx, event, reason, conf);
             } else {
                 clusters.push(Cluster::new(ev_idx, event));
             }

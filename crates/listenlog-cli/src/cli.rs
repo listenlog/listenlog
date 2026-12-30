@@ -168,6 +168,14 @@ pub struct DedupeArgs {
     #[arg(long)]
     pub coalesce_paused_secs: Option<i64>,
 
+    /// Enable opt-in Jaro-Winkler fuzzy track title matching within the same artist_norm
+    #[arg(long)]
+    pub fuzzy: bool,
+
+    /// Jaro-Winkler similarity threshold in [0.0, 1.0] when --fuzzy is enabled (default: 0.88)
+    #[arg(long)]
+    pub fuzzy_threshold: Option<f64>,
+
     /// Persist the resolved threshold flags to db_meta as defaults for future runs
     #[arg(long)]
     pub save_defaults: bool,

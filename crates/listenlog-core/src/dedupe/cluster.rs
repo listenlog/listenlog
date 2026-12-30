@@ -3,12 +3,14 @@ use std::collections::{HashMap, HashSet};
 use crate::dto::{CanonicalListen, DedupeMatchSample};
 use crate::model::{DedupeConfig, MatchReason, RawEvent};
 
+use super::fuzzy::jaro_winkler;
 use super::{ListenSourceLink, MaterializedListen, OverrideAction};
 
 pub(super) struct ClusterMember<'a> {
     pub index: usize,
     pub event: &'a RawEvent,
     pub match_reason: MatchReason,
+    pub confidence: Option<f64>,
 }
 
 pub(super) struct Cluster<'a> {
@@ -25,6 +27,7 @@ impl<'a> Cluster<'a> {
                 index,
                 event,
                 match_reason: MatchReason::Primary,
+                confidence: None,
             }],
             min_started_at: event.started_at_utc,
             max_started_at: event.started_at_utc,
@@ -32,13 +35,20 @@ impl<'a> Cluster<'a> {
         }
     }
 
-    pub(super) fn push(&mut self, index: usize, event: &'a RawEvent, match_reason: MatchReason) {
+    pub(super) fn push(
+        &mut self,
+        index: usize,
+        event: &'a RawEvent,
+        match_reason: MatchReason,
+        confidence: Option<f64>,
+    ) {
         self.min_started_at = self.min_started_at.min(event.started_at_utc);
         self.max_started_at = self.max_started_at.max(event.started_at_utc);
         self.members.push(ClusterMember {
             index,
             event,
             match_reason,
+            confidence,
         });
     }
 
@@ -53,7 +63,7 @@ impl<'a> Cluster<'a> {
         config: DedupeConfig,
         overrides: &HashMap<(i64, i64), OverrideAction>,
         coalesce_pairs: &HashSet<(usize, usize)>,
-    ) -> Option<MatchReason> {
+    ) -> Option<(MatchReason, Option<f64>)> {
         let mut forced_merge = false;
         if let Some(cand_id) = candidate.id {
             for m in &self.members {
@@ -72,11 +82,26 @@ impl<'a> Cluster<'a> {
             }
         }
         if forced_merge {
-            return Some(MatchReason::Manual);
+            return Some((MatchReason::Manual, None));
         }
 
+        // Track title equality or opt-in Jaro-Winkler fuzzy similarity.
+        let anchor_track = self.members[0].event.track_norm.as_str();
+        let fuzzy_confidence = if candidate.track_norm == anchor_track {
+            None
+        } else if config.fuzzy_enabled {
+            let sim = jaro_winkler(&candidate.track_norm, anchor_track);
+            if sim >= config.fuzzy_threshold {
+                Some(sim)
+            } else {
+                return None;
+            }
+        } else {
+            return None;
+        };
+
         // Check opt-in paused-segment coalescing for consecutive same-source splits.
-        if !coalesce_pairs.is_empty() {
+        if fuzzy_confidence.is_none() && !coalesce_pairs.is_empty() {
             let is_coalesced_segment = self.members.iter().any(|m| {
                 if m.event.source != candidate.source {
                     return false;
@@ -89,7 +114,7 @@ impl<'a> Cluster<'a> {
                 coalesce_pairs.contains(&key)
             });
             if is_coalesced_segment {
-                return Some(MatchReason::IntervalWindow);
+                return Some((MatchReason::IntervalWindow, None));
             }
         }
 
@@ -105,7 +130,7 @@ impl<'a> Cluster<'a> {
 
         let has_cluster_interval = self.members.iter().any(|m| m.event.ended_at_utc.is_some());
 
-        match (candidate.ended_at_utc, has_cluster_interval) {
+        let base_reason = match (candidate.ended_at_utc, has_cluster_interval) {
             (None, true) => {
                 let in_envelope = self.members.iter().any(|m| {
                     if let Some(end) = m.event.ended_at_utc {
@@ -137,6 +162,12 @@ impl<'a> Cluster<'a> {
                 let new_max = self.max_started_at.max(candidate.started_at_utc);
                 ((new_max - new_min) <= config.window_secs).then_some(MatchReason::ExactWindow)
             }
+        }?;
+
+        if let Some(conf) = fuzzy_confidence {
+            Some((MatchReason::FuzzyWindow, Some(conf)))
+        } else {
+            Some((base_reason, None))
         }
     }
 }
@@ -259,6 +290,7 @@ pub(super) fn materialize_cluster(
                 delta_secs,
                 primary_started_at_utc: primary.started_at_utc,
                 merged_started_at_utc: member.event.started_at_utc,
+                confidence: member.confidence,
             });
         }
 

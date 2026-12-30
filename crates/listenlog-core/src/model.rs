@@ -195,8 +195,15 @@ pub struct RawEvent {
     pub artist_mbid: Option<String>,
 }
 
+/// Default Jaro-Winkler similarity threshold for opt-in `--fuzzy` matching.
+pub const DEFAULT_FUZZY_THRESHOLD: f64 = 0.88;
+
+fn default_fuzzy_threshold() -> f64 {
+    DEFAULT_FUZZY_THRESHOLD
+}
+
 /// Threshold parameters controlling deterministic deduplication.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/generated/"))]
 pub struct DedupeConfig {
@@ -210,6 +217,12 @@ pub struct DedupeConfig {
     #[serde(default)]
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub coalesce_paused_secs: i64,
+    /// Opt-in Jaro-Winkler fuzzy track title matching within the same `artist_norm`.
+    #[serde(default)]
+    pub fuzzy_enabled: bool,
+    /// Minimum Jaro-Winkler similarity in `[0.0, 1.0]` when `fuzzy_enabled` is true.
+    #[serde(default = "default_fuzzy_threshold")]
+    pub fuzzy_threshold: f64,
 }
 
 impl Default for DedupeConfig {
@@ -219,6 +232,8 @@ impl Default for DedupeConfig {
             grace_secs: 60,
             same_source_secs: 5,
             coalesce_paused_secs: 0,
+            fuzzy_enabled: false,
+            fuzzy_threshold: DEFAULT_FUZZY_THRESHOLD,
         }
     }
 }

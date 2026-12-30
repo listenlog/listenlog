@@ -7,4 +7,12 @@ export type DedupeConfig = { window_secs: number, grace_secs: number, same_sourc
 /**
  * Optional max pause gap (secs) to coalesce consecutive same-source split plays (`0` = off).
  */
-coalesce_paused_secs: number, };
+coalesce_paused_secs: number, 
+/**
+ * Opt-in Jaro-Winkler fuzzy track title matching within the same `artist_norm`.
+ */
+fuzzy_enabled: boolean, 
+/**
+ * Minimum Jaro-Winkler similarity in `[0.0, 1.0]` when `fuzzy_enabled` is true.
+ */
+fuzzy_threshold: number, };

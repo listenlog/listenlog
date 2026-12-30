@@ -69,6 +69,12 @@ impl SqliteStore {
             coalesce_paused_secs: self
                 .read_meta_i64("dedupe_coalesce_paused_secs")?
                 .unwrap_or(defaults.coalesce_paused_secs),
+            fuzzy_enabled: self
+                .read_meta_i64("dedupe_fuzzy_enabled")?
+                .is_some_and(|v| v != 0),
+            fuzzy_threshold: self
+                .read_meta_f64("dedupe_fuzzy_threshold")?
+                .unwrap_or(defaults.fuzzy_threshold),
         })
     }
 
@@ -97,6 +103,21 @@ impl SqliteStore {
             Ok(None)
         }
     }
+    pub(crate) fn read_meta_f64(&self, key: &str) -> Result<Option<f64>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT value FROM db_meta WHERE key = ?1")?;
+        let mut rows = stmt.query([key])?;
+        if let Some(row) = rows.next()? {
+            let val: String = row.get(0)?;
+            let parsed = val
+                .parse::<f64>()
+                .map_err(|err| StoreError::InvalidData(format!("db_meta.{key}='{val}': {err}")))?;
+            Ok(Some(parsed))
+        } else {
+            Ok(None)
+        }
+    }
 }
 
 pub(crate) fn write_dedupe_meta(
@@ -113,6 +134,14 @@ pub(crate) fn write_dedupe_meta(
         (
             "dedupe_coalesce_paused_secs",
             config.coalesce_paused_secs.to_string(),
+        ),
+        (
+            "dedupe_fuzzy_enabled",
+            if config.fuzzy_enabled { "1" } else { "0" }.to_string(),
+        ),
+        (
+            "dedupe_fuzzy_threshold",
+            format!("{:.4}", config.fuzzy_threshold),
         ),
     ];
     let mut stmt =

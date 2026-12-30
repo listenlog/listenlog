@@ -36,7 +36,7 @@ pub struct ImportBatchReport {
 }
 
 /// Sample merged event pair surfaced by `listenlog dedupe --show-samples`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/generated/"))]
 pub struct DedupeMatchSample {
@@ -51,10 +51,13 @@ pub struct DedupeMatchSample {
     pub primary_started_at_utc: i64,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub merged_started_at_utc: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub confidence: Option<f64>,
 }
 
 /// Summary report emitted by deterministic deduplication.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/generated/"))]
 pub struct DedupeReport {

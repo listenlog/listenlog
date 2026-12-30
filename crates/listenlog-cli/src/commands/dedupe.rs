@@ -27,6 +27,8 @@ pub fn run_dedupe(ctx: &RunContext, args: &DedupeArgs) -> Result<(), CliError> {
         coalesce_paused_secs: args
             .coalesce_paused_secs
             .unwrap_or(stored.coalesce_paused_secs),
+        fuzzy_enabled: args.fuzzy || stored.fuzzy_enabled,
+        fuzzy_threshold: args.fuzzy_threshold.unwrap_or(stored.fuzzy_threshold),
     };
 
     if config.window_secs < 0
@@ -36,6 +38,11 @@ pub fn run_dedupe(ctx: &RunContext, args: &DedupeArgs) -> Result<(), CliError> {
     {
         return Err(CliError::Validation(
             "dedupe threshold flags must be non-negative".to_string(),
+        ));
+    }
+    if !(0.0..=1.0).contains(&config.fuzzy_threshold) {
+        return Err(CliError::Validation(
+            "--fuzzy-threshold must be between 0.0 and 1.0".to_string(),
         ));
     }
 
@@ -74,8 +81,12 @@ pub fn run_dedupe(ctx: &RunContext, args: &DedupeArgs) -> Result<(), CliError> {
                 println!("Saved defaults to db_meta.");
             }
             for sample in &report.samples {
+                let conf = sample
+                    .confidence
+                    .map(|c| format!(", conf={:.2}", c))
+                    .unwrap_or_default();
                 println!(
-                    "  merged: {} - {} [{} <- {}, {}, delta={}s]",
+                    "  merged: {} - {} [{} <- {}, {}, delta={}s{conf}]",
                     sample.artist,
                     sample.track,
                     sample.primary_source,

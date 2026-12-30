@@ -179,3 +179,51 @@ fn paused_segment_coalescing_sums_ms_when_no_intervening_tracks() {
     let with_intervening = deduplicate(&[seg1, other, seg2], &[], cfg, 10);
     assert_eq!(with_intervening.listens.len(), 3);
 }
+
+#[test]
+fn opt_in_fuzzy_matching_merges_near_titles_and_reports_confidence() {
+    let mut e1 = make_event(
+        1,
+        SourceKind::SpotifyExtended,
+        1_000,
+        Some(1_210),
+        Some(210_000),
+    );
+    e1.artist_raw = "Radiohead".to_string();
+    e1.artist_norm = normalize_key("Radiohead");
+    e1.track_raw = "Paranoid Android".to_string();
+    e1.track_norm = normalize_key("Paranoid Android");
+
+    let mut e2 = make_event(2, SourceKind::Lastfm, 1_010, None, None);
+    e2.artist_raw = "Radiohead".to_string();
+    e2.artist_norm = normalize_key("Radiohead");
+    e2.track_raw = "Paranoid Androyd".to_string();
+    e2.track_norm = normalize_key("Paranoid Androyd");
+
+    let mut e3 = make_event(3, SourceKind::YtMusic, 1_015, None, None);
+    e3.artist_raw = "Radiohead".to_string();
+    e3.artist_norm = normalize_key("Radiohead");
+    e3.track_raw = "Karma Police".to_string();
+    e3.track_norm = normalize_key("Karma Police");
+
+    // Off by default -> 3 listens
+    let off = deduplicate(
+        &[e1.clone(), e2.clone(), e3.clone()],
+        &[],
+        DedupeConfig::default(),
+        10,
+    );
+    assert_eq!(off.listens.len(), 3);
+
+    // On with threshold 0.88 -> e1 & e2 merge with FuzzyWindow + confidence, e3 stays separate
+    let cfg = DedupeConfig {
+        fuzzy_enabled: true,
+        fuzzy_threshold: 0.88,
+        ..DedupeConfig::default()
+    };
+    let on = deduplicate(&[e1, e2, e3], &[], cfg, 10);
+    assert_eq!(on.listens.len(), 2);
+    assert_eq!(on.samples.len(), 1);
+    assert_eq!(on.samples[0].match_reason, MatchReason::FuzzyWindow);
+    assert!(on.samples[0].confidence.expect("confidence") >= 0.88);
+}
