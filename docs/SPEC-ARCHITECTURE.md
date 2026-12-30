@@ -58,7 +58,9 @@ CREATE TABLE db_meta (
     value TEXT NOT NULL
 );
 -- Seeded keys: 'normalization_version' ('1'), 'dedupe_window_secs' ('180'),
---              'dedupe_grace_secs' ('60'), 'dedupe_same_source_secs' ('5')
+--              'dedupe_grace_secs' ('60'), 'dedupe_same_source_secs' ('5'),
+--              'dedupe_coalesce_paused_secs' ('0'), 'dedupe_fuzzy_enabled' ('0'),
+--              'dedupe_fuzzy_threshold' ('0.88')
 ```
 
 #### `import_batches` (Provenance Audit)
@@ -291,6 +293,8 @@ Partition `raw_events` by `(artist_norm, track_norm)` and sweep in `(started_at_
    - The highest-priority `raw_event` in `C` sets `primary_source`, `started_at_utc`, `artist`, `album` (falling back to next highest-priority non-null `album`), `track`, `ms_played` (falling back to next non-null `ms_played`), and `skipped`.
    - That winning `raw_event` gets `match_reason = 'primary'` in `listen_sources`; all others record their match reason and signed `delta_secs = raw_event.started_at_utc - listen.started_at_utc`.
 4. **Durable Overrides**: Any `dedupe_overrides` rows (`force_merge` / `force_split`) are applied deterministically during clustering.
+5. **Opt-in Paused-Segment Coalescing (Phase 2)**: When `coalesce_paused_secs > 0`, consecutive same-source plays of the same `(artist_norm, track_norm)` separated by `<= coalesce_paused_secs` with **no intervening plays of any other track** from that source are merged into one canonical listen with summed `ms_played` (`match_reason = 'interval_window'`), preserving both raw events in `listen_sources`.
+6. **Opt-in Fuzzy Track Matching (Phase 2)**: When `fuzzy_enabled = true`, remaining unmerged cross-source clusters sharing the same `artist_norm` within the time window whose `track_norm` Jaro-Winkler similarity is `>= fuzzy_threshold` (default `0.88`) are merged with `match_reason = 'fuzzy_window'` and confidence reported in `DedupeMatchSample`.
 
 ---
 

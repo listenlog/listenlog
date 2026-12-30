@@ -33,15 +33,21 @@ listenlog import <PATHS>... [OPTIONS]
 ### `listenlog dedupe` *(Phase 1a)*
 Rebuild or inspect canonical `listens` from `raw_events` (single deterministic full-rebuild path).
 ```text
-listenlog dedupe [OPTIONS]
-  --window-secs <N>        Point-to-point complete-linkage window (default: from db_meta, initially 180)
-  --grace-secs <N>         Interval-to-point grace margin (default: from db_meta, initially 60)
-  --same-source-secs <N>   Same-source double-scrobble guard (default: from db_meta, initially 5)
-  --save-defaults          Persist the resolved threshold flags to `db_meta` for future `dedupe`/`import` runs (cannot combine with `--dry-run`, exits `2`)
-  --dry-run                Compute and display merge report without mutating `listens`
-  --show-samples <N>       Print N merged pairs for inspection (default: 10)
+listenlog dedupe [OPTIONS] [SUBCOMMAND]
+  --window-secs <N>           Point-to-point complete-linkage window (default: from db_meta, initially 180)
+  --grace-secs <N>            Interval-to-point grace margin (default: from db_meta, initially 60)
+  --same-source-secs <N>      Same-source double-scrobble guard (default: from db_meta, initially 5)
+  --coalesce-paused-secs <N>  Optional max pause gap (secs) to coalesce consecutive same-source split plays (default: 0 = off)
+  --fuzzy                     Enable opt-in Jaro-Winkler fuzzy track title matching within same artist_norm
+  --fuzzy-threshold <0..1>    Jaro-Winkler similarity threshold when --fuzzy is enabled (default: 0.88)
+  --save-defaults             Persist the resolved threshold flags to `db_meta` for future `dedupe`/`import` runs (cannot combine with `--dry-run`, exits `2`)
+  --dry-run                   Compute and display merge report without mutating `listens`
+  --show-samples <N>          Print N merged pairs for inspection (default: 10)
+
+listenlog dedupe override <merge|split> <RAW_EVENT_ID_A> <RAW_EVENT_ID_B>
+listenlog dedupe override list
+listenlog dedupe override remove <RAW_EVENT_ID_A> <RAW_EVENT_ID_B>
 ```
-*(Fuzzy track-title matching `--fuzzy` is scheduled for Phase 2 once real-world exact-normalization overlap metrics are measured.)*
 
 ### `listenlog export` *(Phase 1a)*
 Emit a clean archive from canonical `listens` (writes atomically via temp file; refuses to overwrite unless `--force`).
@@ -82,8 +88,12 @@ listenlog auth lastfm [--api-key <KEY>] [--api-secret <SECRET>]
 ```
 *(If a `.env` file is present in the working directory, environment variables such as `LASTFM_API_KEY`, `LISTENBRAINZ_TOKEN`, and `KOITO_TOKEN` are loaded automatically; existing shell environment variables and explicit CLI flags always take precedence.)*
 
-### `listenlog query` & `listenlog doctor` *(Phase 1b)*
-- `listenlog query [--artist STR] [--track STR] [--source SRC] [--from DATE] [--to DATE] [--limit N]`: Case-insensitive substring filter over canonical listens, ordered `started_at_utc DESC` (default `--limit 50`).
+### `listenlog query` *(Phase 2 explicit subcommands)* & `listenlog doctor` *(Phase 1b)*
+- `listenlog query` requires an explicit subcommand (no ambiguous default):
+  - `listenlog query plays [--artist STR] [--track STR] [--source SRC] [--from DATE] [--to DATE] [--limit N]` — Chronological play log (`started_at_utc DESC`, default `--limit 50`).
+  - `listenlog query tracks [--artist STR] [--track STR] [--source SRC] [--from DATE] [--to DATE] [--limit N]` — Unique songs aggregated by `(artist_norm, track_norm)`, ranked by play count + total listening time (default `--limit 25`).
+  - `listenlog query artists [--artist STR] [--source SRC] [--from DATE] [--to DATE] [--limit N]` — Unique artists aggregated by `artist_norm`, ranked by play count + unique tracks + total listening time (default `--limit 25`).
+  - `listenlog query sources <LISTEN_ID>` — Provenance audit showing the canonical listen and all contributing `raw_events` (`id`, `source`, timestamps, duration, `match_reason`, `delta_secs`).
 - `listenlog doctor`: Runs `PRAGMA integrity_check`, reports WAL size & `user_version`, and flags orphaned `raw_events` (not present in `listen_sources`) or stale `import_batches` stuck in `running`. Exits `3` on integrity failure.
 
 ### `listenlog tui` *(Phase 2)* & `listenlog serve` *(Phase 3)*
@@ -109,6 +119,7 @@ Canonical exported types:
 - `DedupeReport` & `DedupeMatchSample`
 - `ExportConfig` & `ExportReport`
 - `LibraryStats` & `SourceBreakdown`
+- `TrackAggregate`, `ArtistAggregate`, `ListenProvenance`, `DedupeOverrideEntry`
 - `DoctorReport`
 - `ProgressEvent` (shared by CLI `indicatif` and Phase 3 server SSE)
 
