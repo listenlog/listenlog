@@ -16,6 +16,8 @@ pub enum SyncService {
     Lastfm {
         user: String,
         api_key: String,
+        api_secret: Option<String>,
+        session_key: Option<String>,
         base_url: String,
     },
     Listenbrainz {

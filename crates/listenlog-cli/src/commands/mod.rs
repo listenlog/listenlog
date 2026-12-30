@@ -1,3 +1,4 @@
+pub mod auth;
 pub mod dedupe;
 pub mod export_stats;
 pub mod import;

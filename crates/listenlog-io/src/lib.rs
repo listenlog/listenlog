@@ -13,8 +13,9 @@ pub use discover::{ParsedFileBatch, discover_input_files, parse_input_path};
 pub use error::IoError;
 pub use export::write_export_file;
 pub use sync::{
-    DEFAULT_LASTFM_BASE_URL, DEFAULT_LISTENBRAINZ_BASE_URL, SyncCursor, SyncOptions, SyncRunReport,
-    SyncService, run_sync,
+    DEFAULT_LASTFM_BASE_URL, DEFAULT_LISTENBRAINZ_BASE_URL, LastfmSession, SyncCursor, SyncOptions,
+    SyncRunReport, SyncService, exchange_lastfm_session, lastfm_authorize_url,
+    request_lastfm_auth_token, run_sync,
 };
 
 #[cfg(test)]

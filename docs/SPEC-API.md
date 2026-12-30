@@ -68,12 +68,17 @@ Pull listening history incrementally from remote APIs using timestamp-bounded re
 listenlog sync <lastfm|listenbrainz|koito> [OPTIONS]
   --user <USERNAME>        Account username
   --api-key <KEY>          Last.fm API key (env: LASTFM_API_KEY)
+  --api-secret <SECRET>    Last.fm shared secret for signed/private profile sync (env: LASTFM_API_SECRET)
+  --session-key <SK>       Last.fm session key for private profiles (env: LASTFM_SESSION_KEY)
   --token <TOKEN>          ListenBrainz/Koito user token (env: LISTENBRAINZ_TOKEN / KOITO_TOKEN)
   --base-url <URL>         Required for Koito; defaults to https://api.listenbrainz.org for ListenBrainz
   --from <DATE>            Optional lower-bound UTC timestamp / ISO date
   --request-interval-ms <N> Minimum delay between API requests in ms (default: 400 for Last.fm, 0 for ListenBrainz/Koito)
   --full                   Reset cursor and re-scan full history (idempotent via source_event_hash)
   --no-dedupe              Skip automatic deduplication rebuild after sync
+
+listenlog auth lastfm [--api-key <KEY>] [--api-secret <SECRET>]
+  Interactive desktop OAuth flow (`auth.getToken` -> browser approval -> `auth.getSession`) to obtain a non-expiring `LASTFM_SESSION_KEY` for private profiles.
 ```
 *(If a `.env` file is present in the working directory, environment variables such as `LASTFM_API_KEY`, `LISTENBRAINZ_TOKEN`, and `KOITO_TOKEN` are loaded automatically; existing shell environment variables and explicit CLI flags always take precedence.)*
 

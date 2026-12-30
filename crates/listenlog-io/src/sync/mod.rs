@@ -1,4 +1,5 @@
 mod lastfm;
+mod lastfm_auth;
 mod listenbrainz;
 mod types;
 
@@ -12,6 +13,10 @@ use reqwest::blocking::Client;
 use crate::error::IoError;
 
 pub use lastfm::DEFAULT_LASTFM_BASE_URL;
+pub use lastfm_auth::{
+    LastfmSession, compute_lastfm_api_sig, exchange_lastfm_session, lastfm_authorize_url,
+    request_lastfm_auth_token,
+};
 pub use listenbrainz::DEFAULT_LISTENBRAINZ_BASE_URL;
 pub use types::{SyncCursor, SyncOptions, SyncRunReport, SyncService};
 
@@ -197,12 +202,16 @@ fn fetch_page(
         SyncService::Lastfm {
             user,
             api_key,
+            api_secret,
+            session_key,
             base_url,
         } => lastfm::fetch_lastfm_page(
             client,
             base_url,
             user,
             api_key,
+            api_secret.as_deref(),
+            session_key.as_deref(),
             min_ts,
             max_ts,
             options,

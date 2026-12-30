@@ -44,6 +44,8 @@ pub enum Command {
     Stats(StatsArgs),
     /// Pull listening history incrementally from Last.fm, ListenBrainz, or Koito
     Sync(SyncArgs),
+    /// Authenticate with a remote provider (e.g. Last.fm session key for private profiles)
+    Auth(AuthArgs),
     /// Search canonical listens by artist, track, source, or date range
     Query(QueryArgs),
     /// Check SQLite integrity, WAL size, orphaned raw events, and stale batches
@@ -250,6 +252,14 @@ pub struct SyncArgs {
     #[arg(long, env = "LASTFM_API_KEY")]
     pub api_key: Option<String>,
 
+    /// Last.fm shared secret for signed/private profile sync (env: LASTFM_API_SECRET)
+    #[arg(long, env = "LASTFM_API_SECRET")]
+    pub api_secret: Option<String>,
+
+    /// Last.fm session key for private profiles (env: LASTFM_SESSION_KEY)
+    #[arg(long, env = "LASTFM_SESSION_KEY")]
+    pub session_key: Option<String>,
+
     /// ListenBrainz or Koito user token (env: LISTENBRAINZ_TOKEN / KOITO_TOKEN)
     #[arg(long)]
     pub token: Option<String>,
@@ -300,4 +310,28 @@ pub struct QueryArgs {
     /// Maximum number of listens to return
     #[arg(long, default_value_t = 50)]
     pub limit: usize,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum CliAuthProvider {
+    Lastfm,
+}
+
+#[derive(Debug, Args)]
+pub struct AuthArgs {
+    /// Provider to authenticate with
+    #[arg(value_enum)]
+    pub provider: CliAuthProvider,
+
+    /// Last.fm API key (env: LASTFM_API_KEY)
+    #[arg(long, env = "LASTFM_API_KEY")]
+    pub api_key: Option<String>,
+
+    /// Last.fm shared secret (env: LASTFM_API_SECRET)
+    #[arg(long, env = "LASTFM_API_SECRET")]
+    pub api_secret: Option<String>,
+
+    /// Optional custom Last.fm API base URL
+    #[arg(long)]
+    pub base_url: Option<String>,
 }

@@ -178,6 +178,26 @@ fn build_service(args: &SyncArgs) -> Result<SyncService, CliError> {
                         "Last.fm sync requires --api-key or LASTFM_API_KEY".to_string(),
                     )
                 })?;
+            let api_secret = args.api_secret.clone().filter(|s| !s.trim().is_empty());
+            let session_key = args.session_key.clone().filter(|s| !s.trim().is_empty());
+            if session_key.is_some() && api_secret.is_none() {
+                return Err(CliError::Validation(
+                    "LASTFM_SESSION_KEY / --session-key also requires LASTFM_API_SECRET / --api-secret for request signing".to_string(),
+                ));
+            }
+            let api_secret = args
+                .api_secret
+                .clone()
+                .filter(|s| !s.trim().is_empty());
+            let session_key = args
+                .session_key
+                .clone()
+                .filter(|s| !s.trim().is_empty());
+            if session_key.is_some() && api_secret.is_none() {
+                return Err(CliError::Validation(
+                    "LASTFM_SESSION_KEY / --session-key also requires LASTFM_API_SECRET / --api-secret for request signing".to_string(),
+                ));
+            }
             let base_url = args
                 .base_url
                 .clone()
@@ -185,6 +205,8 @@ fn build_service(args: &SyncArgs) -> Result<SyncService, CliError> {
             Ok(SyncService::Lastfm {
                 user: args.user.clone(),
                 api_key,
+                api_secret,
+                session_key,
                 base_url,
             })
         }

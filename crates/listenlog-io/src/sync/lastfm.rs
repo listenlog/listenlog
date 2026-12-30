@@ -8,6 +8,7 @@ use reqwest::blocking::Client;
 use serde_json::Value;
 
 use crate::error::IoError;
+use crate::sync::lastfm_auth::compute_lastfm_api_sig;
 use crate::sync::{FetchedPage, SyncOptions, sleep_interruptible};
 
 /// Official Last.fm API v2 endpoint.
@@ -21,6 +22,8 @@ pub(super) fn fetch_lastfm_page(
     base_url: &str,
     user: &str,
     api_key: &str,
+    api_secret: Option<&str>,
+    session_key: Option<&str>,
     from_ts: Option<i64>,
     to_ts: Option<i64>,
     options: SyncOptions,
@@ -30,7 +33,6 @@ pub(super) fn fetch_lastfm_page(
         ("method", "user.getRecentTracks".to_string()),
         ("user", user.to_string()),
         ("api_key", api_key.to_string()),
-        ("format", "json".to_string()),
         ("limit", LASTFM_LIMIT.to_string()),
         ("page", "1".to_string()),
     ];
@@ -41,6 +43,12 @@ pub(super) fn fetch_lastfm_page(
         // Last.fm `to` is exclusive on some responses; add +1s for 1s overlap safety.
         query.push(("to", to.saturating_add(1).to_string()));
     }
+    if let (Some(secret), Some(sk)) = (api_secret, session_key) {
+        query.push(("sk", sk.to_string()));
+        let sig = compute_lastfm_api_sig(&query, secret);
+        query.push(("api_sig", sig));
+    }
+    query.push(("format", "json".to_string()));
 
     let mut attempt = 0u32;
     loop {
@@ -87,8 +95,13 @@ pub(super) fn fetch_lastfm_page(
                     .get("message")
                     .and_then(Value::as_str)
                     .unwrap_or("unknown Last.fm API error");
+                let hint = if err_code == 17 && session_key.is_none() {
+                    " — profile is private; run `listenlog auth lastfm` to obtain LASTFM_SESSION_KEY"
+                } else {
+                    ""
+                };
                 return Err(IoError::Api(format!(
-                    "Last.fm HTTP {status} (error {err_code}: {err_msg})"
+                    "Last.fm HTTP {status} (error {err_code}: {err_msg}){hint}"
                 )));
             }
             return Err(IoError::Api(format!("Last.fm HTTP {status}")));

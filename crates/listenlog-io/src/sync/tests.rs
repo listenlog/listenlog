@@ -65,6 +65,8 @@ fn lastfm_retries_http_200_error_29_and_resumes_after_interrupt() {
     let service = SyncService::Lastfm {
         user: "tester".to_string(),
         api_key: "secret-key".to_string(),
+        api_secret: None,
+        session_key: None,
         base_url,
     };
 
