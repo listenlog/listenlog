@@ -11,18 +11,13 @@ use crate::sync::{FetchedPage, SyncOptions};
 /// Official Last.fm API v2 endpoint.
 pub const DEFAULT_LASTFM_BASE_URL: &str = lastfm_api::DEFAULT_BASE_URL;
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn fetch_lastfm_page(
+pub(super) fn build_lastfm_client(
     base_url: &str,
-    user: &str,
     api_key: &str,
     api_secret: Option<&str>,
     session_key: Option<&str>,
-    from_ts: Option<i64>,
-    to_ts: Option<i64>,
     options: SyncOptions,
-    interrupted: &AtomicBool,
-) -> Result<FetchedPage, IoError> {
+) -> Result<Client, IoError> {
     let mut builder = Client::builder(api_key)
         .base_url(base_url)
         .user_agent(format!("listenlog/{}", listenlog_core::VERSION))
@@ -37,8 +32,17 @@ pub(super) fn fetch_lastfm_page(
     if let Some(sk) = session_key {
         builder = builder.session_key(sk);
     }
+    builder.build().map_err(map_lastfm_err)
+}
 
-    let client = builder.build().map_err(map_lastfm_err)?;
+pub(super) fn fetch_lastfm_page(
+    client: &Client,
+    user: &str,
+    missing_session: bool,
+    from_ts: Option<i64>,
+    to_ts: Option<i64>,
+    interrupted: &AtomicBool,
+) -> Result<FetchedPage, IoError> {
     let req = RecentTracksRequest::new(user)
         .limit(200)
         .page(1)
@@ -48,7 +52,7 @@ pub(super) fn fetch_lastfm_page(
 
     let page = client
         .get_recent_tracks(&req, Some(interrupted))
-        .map_err(|err| map_lastfm_err_with_hint(err, session_key.is_none()))?;
+        .map_err(|err| map_lastfm_err_with_hint(err, missing_session))?;
 
     let origin = format!("lastfm:{user}");
     let outcome = parse_reader(

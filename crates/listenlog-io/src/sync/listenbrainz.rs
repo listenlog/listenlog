@@ -12,17 +12,11 @@ use crate::sync::{FetchedPage, SyncOptions};
 /// Official ListenBrainz API base URL.
 pub const DEFAULT_LISTENBRAINZ_BASE_URL: &str = listenbrainz_api::DEFAULT_BASE_URL;
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn fetch_lb_page(
-    source: SourceKind,
+pub(super) fn build_lb_client(
     base_url: &str,
-    user: &str,
     token: Option<&str>,
-    min_ts: Option<i64>,
-    max_ts: Option<i64>,
     options: SyncOptions,
-    interrupted: &AtomicBool,
-) -> Result<FetchedPage, IoError> {
+) -> Result<Client, IoError> {
     let mut builder = Client::builder()
         .base_url(base_url)
         .user_agent(format!("listenlog/{}", listenlog_core::VERSION))
@@ -35,8 +29,17 @@ pub(super) fn fetch_lb_page(
     {
         builder = builder.token(tok);
     }
+    builder.build().map_err(map_lb_err)
+}
 
-    let client = builder.build().map_err(map_lb_err)?;
+pub(super) fn fetch_lb_page(
+    client: &Client,
+    source: SourceKind,
+    user: &str,
+    min_ts: Option<i64>,
+    max_ts: Option<i64>,
+    interrupted: &AtomicBool,
+) -> Result<FetchedPage, IoError> {
     let req = ListensRequest::new(user)
         .count(100)
         // ListenBrainz `max_ts` is `<` and `min_ts` is `>`; +/-1s ensures 1s overlap safety.

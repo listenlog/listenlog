@@ -1,5 +1,6 @@
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use reqwest::StatusCode;
 use serde_json::Value;
@@ -87,6 +88,7 @@ impl ClientBuilder {
             session_key: self.session_key,
             base_url: self.base_url,
             retry: self.retry,
+            last_request: Arc::new(Mutex::new(None)),
         })
     }
 }
@@ -100,6 +102,7 @@ pub struct Client {
     session_key: Option<String>,
     base_url: String,
     retry: RetryConfig,
+    last_request: Arc<Mutex<Option<Instant>>>,
 }
 
 impl Client {
@@ -220,11 +223,12 @@ impl Client {
         let mut attempt = 0u32;
         loop {
             if pace && self.retry.min_request_interval_ms > 0 && attempt == 0 {
-                sleep_interruptible(
-                    Duration::from_millis(self.retry.min_request_interval_ms),
-                    interrupted,
-                )?;
+                let wait = self.remaining_pace_delay();
+                if !wait.is_zero() {
+                    sleep_interruptible(wait, interrupted)?;
+                }
             }
+            self.mark_request_start();
 
             let resp = match self.http.get(&self.base_url).query(query).send() {
                 Ok(r) => r,
@@ -289,6 +293,22 @@ impl Client {
             }
 
             return Ok(body);
+        }
+    }
+
+    fn remaining_pace_delay(&self) -> Duration {
+        let min_gap = Duration::from_millis(self.retry.min_request_interval_ms);
+        let Ok(guard) = self.last_request.lock() else {
+            return Duration::ZERO;
+        };
+        guard
+            .map(|last| min_gap.saturating_sub(last.elapsed()))
+            .unwrap_or(Duration::ZERO)
+    }
+
+    fn mark_request_start(&self) {
+        if let Ok(mut guard) = self.last_request.lock() {
+            *guard = Some(Instant::now());
         }
     }
 }

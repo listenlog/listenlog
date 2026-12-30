@@ -45,6 +45,7 @@ where
         cursor.backfill_complete = false;
     }
 
+    let client = SyncClient::new(service, options)?;
     let source = service.source_kind();
     let account = service.account_key();
     let stage = format!("sync:{source}:{account}");
@@ -67,7 +68,7 @@ where
         }
 
         let prev_to = cursor.backfill_to_ts_utc;
-        let page = fetch_page(service, options.from_utc, prev_to, options, interrupted)?;
+        let page = client.fetch_page(options.from_utc, prev_to, interrupted)?;
         pages_fetched += 1;
 
         let min_ts = page.events.iter().map(|e| e.started_at_utc).min();
@@ -117,13 +118,7 @@ where
                 return Err(IoError::Interrupted);
             }
 
-            let page = fetch_page(
-                service,
-                Some(forward_from),
-                upper_bound,
-                options,
-                interrupted,
-            )?;
+            let page = client.fetch_page(Some(forward_from), upper_bound, interrupted)?;
             pages_fetched += 1;
 
             let min_ts = page.events.iter().map(|e| e.started_at_utc).min();
@@ -174,59 +169,85 @@ where
     })
 }
 
-fn fetch_page(
-    service: &SyncService,
-    min_ts: Option<i64>,
-    max_ts: Option<i64>,
-    options: SyncOptions,
-    interrupted: &AtomicBool,
-) -> Result<FetchedPage, IoError> {
-    match service {
-        SyncService::Lastfm {
-            user,
-            api_key,
-            api_secret,
-            session_key,
-            base_url,
-        } => lastfm::fetch_lastfm_page(
-            base_url,
-            user,
-            api_key,
-            api_secret.as_deref(),
-            session_key.as_deref(),
-            min_ts,
-            max_ts,
-            options,
-            interrupted,
-        ),
-        SyncService::Listenbrainz {
-            user,
-            token,
-            base_url,
-        } => listenbrainz::fetch_lb_page(
-            SourceKind::Listenbrainz,
-            base_url,
-            user,
-            token.as_deref(),
-            min_ts,
-            max_ts,
-            options,
-            interrupted,
-        ),
-        SyncService::Koito {
-            user,
-            token,
-            base_url,
-        } => listenbrainz::fetch_lb_page(
-            SourceKind::Koito,
-            base_url,
-            user,
-            token.as_deref(),
-            min_ts,
-            max_ts,
-            options,
-            interrupted,
-        ),
+enum SyncClient<'a> {
+    Lastfm {
+        client: lastfm_api::blocking::Client,
+        user: &'a str,
+        missing_session: bool,
+    },
+    Listenbrainz {
+        client: listenbrainz_api::blocking::Client,
+        source: SourceKind,
+        user: &'a str,
+    },
+}
+
+impl<'a> SyncClient<'a> {
+    fn new(service: &'a SyncService, options: SyncOptions) -> Result<Self, IoError> {
+        match service {
+            SyncService::Lastfm {
+                user,
+                api_key,
+                api_secret,
+                session_key,
+                base_url,
+            } => Ok(Self::Lastfm {
+                client: lastfm::build_lastfm_client(
+                    base_url,
+                    api_key,
+                    api_secret.as_deref(),
+                    session_key.as_deref(),
+                    options,
+                )?,
+                user,
+                missing_session: session_key.is_none(),
+            }),
+            SyncService::Listenbrainz {
+                user,
+                token,
+                base_url,
+            } => Ok(Self::Listenbrainz {
+                client: listenbrainz::build_lb_client(base_url, token.as_deref(), options)?,
+                source: SourceKind::Listenbrainz,
+                user,
+            }),
+            SyncService::Koito {
+                user,
+                token,
+                base_url,
+            } => Ok(Self::Listenbrainz {
+                client: listenbrainz::build_lb_client(base_url, token.as_deref(), options)?,
+                source: SourceKind::Koito,
+                user,
+            }),
+        }
+    }
+
+    fn fetch_page(
+        &self,
+        min_ts: Option<i64>,
+        max_ts: Option<i64>,
+        interrupted: &AtomicBool,
+    ) -> Result<FetchedPage, IoError> {
+        match self {
+            Self::Lastfm {
+                client,
+                user,
+                missing_session,
+            } => lastfm::fetch_lastfm_page(
+                client,
+                user,
+                *missing_session,
+                min_ts,
+                max_ts,
+                interrupted,
+            ),
+            Self::Listenbrainz {
+                client,
+                source,
+                user,
+            } => listenbrainz::fetch_lb_page(client, *source, user, min_ts, max_ts, interrupted),
+        }
     }
 }
 
