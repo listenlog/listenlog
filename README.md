@@ -43,6 +43,10 @@ Listening history gets trapped across incompatible exports and scrobblers: multi
 Requires Rust `1.90+` (edition `2024`). SQLite is bundled—no external database or system SQLite required.
 
 ```bash
+# Install from crates.io
+cargo install listenlog-cli
+
+# Or build from source
 git clone https://github.com/listenlog/listenlog.git
 cd listenlog
 cargo build --release -p listenlog-cli
@@ -138,22 +142,27 @@ listenlog export --format csv --from 2024-01-01 -o ./exports/2024.csv
 
 ## Architecture
 
-ListenLog is organized as a 4-crate Cargo workspace with `#![forbid(unsafe_code)]`, zero `.unwrap()`/`.expect()` in production code, and strict unidirectional dependency edges:
+ListenLog is organized as a 6-crate Cargo workspace (4 ListenLog crates + 2 standalone reusable API client crates) with `#![forbid(unsafe_code)]`, zero `.unwrap()`/`.expect()` in production code, and strict unidirectional dependency edges:
 
 ```text
 listenlog-core         (pure domain, BLAKE3 hashing, v1 normalizer, dedupe engine, Read/Write codecs, ts-rs DTOs)
        ▲
        ├──────────────────────────┐
-       │                          │
-listenlog-store-sqlite     listenlog-io
+       │                          │        lastfm-api / listenbrainz-api
+listenlog-store-sqlite     listenlog-io ◄─ (standalone publishable async + blocking API crates)
 (rusqlite bundled, WAL,    (multi-ZIP discovery, auto-detect,
- BEGIN IMMEDIATE, dedupe)   atomic ZIP/file writers, API sync)
+ BEGIN IMMEDIATE, dedupe)   atomic ZIP/file writers, sync orchestration)
        ▲                          ▲
        └───────────┬──────────────┘
                    │
              listenlog-cli
      (clap, indicatif, tracing logs)
 ```
+
+### Standalone Reusable Crates
+
+- [`lastfm-api`](./crates/lastfm-api/README.md) — Typed `async` + `blocking` Last.fm API v2 client with Error `8`/`16`/`29` backoff, elapsed-aware pacing, and desktop session auth.
+- [`listenbrainz-api`](./crates/listenbrainz-api/README.md) — Typed `async` + `blocking` ListenBrainz & Koito client with dynamic `X-RateLimit-*` throttling, `get_listens`, `validate_token`, and `submit_listens`.
 
 ### Documentation
 

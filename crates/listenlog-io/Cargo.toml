@@ -5,6 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+readme = "../../README.md"
+description = "Multi-ZIP discovery, source auto-detection, atomic archive writers, and resumable API sync orchestration for ListenLog."
+keywords = ["zip", "music", "scrobble", "lastfm", "listenbrainz"]
+categories = ["multimedia::audio", "filesystem"]
 
 [dependencies]
 lastfm-api = { workspace = true, default-features = false, features = ["blocking", "native-tls"] }

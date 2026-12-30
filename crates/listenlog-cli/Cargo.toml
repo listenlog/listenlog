@@ -5,6 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+readme = "../../README.md"
+description = "Canonical listening history hub, normalizer, and converter CLI backed by SQLite."
+keywords = ["cli", "music", "scrobble", "spotify", "aurral"]
+categories = ["command-line-utilities", "multimedia::audio"]
 
 [[bin]]
 name = "listenlog"

@@ -5,6 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+readme = "../../README.md"
+description = "Pure, IO-free domain models, BLAKE3 hashing, v1 text normalization, deterministic deduplication, and streaming codecs for ListenLog."
+keywords = ["music", "scrobble", "spotify", "lastfm", "listenbrainz"]
+categories = ["multimedia::audio", "parser-implementations"]
 
 [features]
 default = []

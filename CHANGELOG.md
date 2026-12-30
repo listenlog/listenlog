@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-29
+
+### Added
+- **Standalone publishable vendor API crates** (`LL-11`):
+  - `lastfm-api` (`v0.1.0`): Dual `async` + `blocking` Last.fm API v2 client with `native-tls`/`rustls`, MD5 `api_sig` signing, desktop session auth, and Error `8`/`16`/`29` exponential backoff.
+  - `listenbrainz-api` (`v0.1.0`): Dual `async` + `blocking` ListenBrainz / Koito client with dynamic `X-RateLimit-*` / `Retry-After` throttling, `get_listens`, `validate_token`, and `submit_listens`.
+- Full crates.io publishing metadata (`description`, `readme`, `keywords`, `categories`, explicit workspace dependency versions) across all 6 workspace crates.
+
+### Changed
+- Refactored `listenlog-io` to delegate Last.fm and ListenBrainz/Koito HTTP, signing, and rate-limiting to `lastfm-api` and `listenbrainz-api`.
+- Reused HTTP/TLS keep-alive clients across sync pages in `listenlog-io` and switched `lastfm-api` pacing to elapsed-aware intervals (`min_gap - elapsed`).
+
 ## [0.2.0] - 2026-12-29
 
 ### Added

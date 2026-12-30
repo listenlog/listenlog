@@ -5,6 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+readme = "../../README.md"
+description = "SQLite WAL persistence, forward-only schema migrations, and canonical deduplication transactions for ListenLog."
+keywords = ["sqlite", "rusqlite", "music", "scrobble", "listenlog"]
+categories = ["database", "multimedia::audio"]
 
 [dependencies]
 listenlog-core.workspace = true
