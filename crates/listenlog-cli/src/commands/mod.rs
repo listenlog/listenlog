@@ -1,6 +1,8 @@
 pub mod dedupe;
 pub mod export_stats;
 pub mod import;
+pub mod query_doctor;
+pub mod sync;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -20,6 +22,9 @@ pub enum CliError {
     #[error("{0}")]
     Runtime(String),
 
+    #[error("database integrity check failed")]
+    IntegrityFailure,
+
     #[error("interrupted")]
     Interrupted,
 }
@@ -30,6 +35,7 @@ impl CliError {
         match self {
             Self::Runtime(_) => 1,
             Self::Validation(_) => 2,
+            Self::IntegrityFailure => 3,
             Self::Interrupted => 130,
         }
     }
@@ -49,7 +55,10 @@ impl From<listenlog_store_sqlite::StoreError> for CliError {
 
 impl From<listenlog_io::IoError> for CliError {
     fn from(err: listenlog_io::IoError) -> Self {
-        Self::Runtime(err.to_string())
+        match err {
+            listenlog_io::IoError::Interrupted => Self::Interrupted,
+            other => Self::Runtime(other.to_string()),
+        }
     }
 }
 

@@ -200,6 +200,8 @@ fn friendly_phase(stage: &str) -> &'static str {
         "Removing duplicates..."
     } else if stage.starts_with("export:") {
         "Exporting archive..."
+    } else if stage.starts_with("sync:") {
+        "Syncing listening history..."
     } else {
         "Working..."
     }
@@ -215,6 +217,8 @@ fn friendly_detail(stage: &str) -> String {
         "Matching overlapping plays across sources".to_string()
     } else if let Some(fmt) = stage.strip_prefix("export:") {
         format!("Writing {fmt} output")
+    } else if let Some(rest) = stage.strip_prefix("sync:") {
+        format!("Connecting to {rest}")
     } else {
         stage.to_string()
     }

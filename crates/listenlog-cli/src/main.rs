@@ -50,5 +50,8 @@ fn run(cli: Cli, interrupted: Arc<AtomicBool>) -> Result<(), CliError> {
         Command::Dedupe(ref args) => commands::dedupe::run_dedupe(&ctx, args),
         Command::Export(ref args) => commands::export_stats::run_export(&ctx, args),
         Command::Stats(ref args) => commands::export_stats::run_stats(&ctx, args),
+        Command::Sync(ref args) => commands::sync::run_sync(&ctx, args),
+        Command::Query(ref args) => commands::query_doctor::run_query(&ctx, args),
+        Command::Doctor => commands::query_doctor::run_doctor(&ctx),
     }
 }

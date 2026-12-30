@@ -156,4 +156,104 @@ fn end_to_end_import_dedupe_export_stats_and_exit_codes() {
     let s_val: Value = serde_json::from_slice(&st.stdout).expect("stats json");
     assert_eq!(s_val["raw_events"], 4);
     assert_eq!(s_val["canonical_listens"], 3);
+
+    // 7. Query filters case-insensitively and respects --limit
+    let q = Command::new(bin())
+        .args([
+            "--db",
+            db.to_str().expect("db"),
+            "--json",
+            "query",
+            "--artist",
+            "radio",
+            "--limit",
+            "10",
+        ])
+        .output()
+        .expect("run query");
+    assert!(q.status.success());
+    let q_val: Value = serde_json::from_slice(&q.stdout).expect("query json");
+    assert_eq!(q_val.as_array().expect("array").len(), 1);
+    assert_eq!(q_val[0]["artist"], "Radiohead");
+
+    // 8. Doctor passes cleanly with exit code 0
+    let doc = Command::new(bin())
+        .args(["--db", db.to_str().expect("db"), "--json", "doctor"])
+        .output()
+        .expect("run doctor");
+    assert!(doc.status.success());
+    let doc_val: Value = serde_json::from_slice(&doc.stdout).expect("doctor json");
+    assert_eq!(doc_val["ok"], true);
+    assert_eq!(doc_val["orphaned_raw_events"], 0);
+    assert_eq!(doc_val["stale_running_batches"], 0);
+
+    // 9. Sync validation: Koito without --base-url exits with code 2
+    let bad_sync = Command::new(bin())
+        .args([
+            "--db",
+            db.to_str().expect("db"),
+            "sync",
+            "koito",
+            "--user",
+            "u",
+        ])
+        .output()
+        .expect("run bad sync");
+    assert_eq!(bad_sync.status.code(), Some(2));
+}
+
+#[test]
+fn sync_koito_against_mock_http_commits_checkpoint_and_dedupes() {
+    use std::io::Read;
+    use std::net::TcpListener;
+    use std::thread;
+
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock");
+    let addr = listener.local_addr().expect("addr");
+    let server = thread::spawn(move || {
+        let pages = [
+            r#"{"payload":{"listens":[{"listened_at":1700000500,"track_metadata":{"artist_name":"Pink Floyd","track_name":"Dogs","release_name":"Animals","additional_info":{"duration_ms":210000}}}]}}"#,
+            r#"{"payload":{"listens":[]}}"#,
+        ];
+        for body in pages {
+            let Ok((mut stream, _)) = listener.accept() else {
+                break;
+            };
+            let mut buf = [0u8; 2048];
+            let _ = stream.read(&mut buf);
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let db = dir.path().join("sync.sqlite");
+    let out = Command::new(bin())
+        .args([
+            "--db",
+            db.to_str().expect("db"),
+            "--json",
+            "sync",
+            "koito",
+            "--user",
+            "colin",
+            "--base-url",
+            &format!("http://{addr}"),
+        ])
+        .output()
+        .expect("run sync");
+    server.join().expect("server");
+
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let val: Value = serde_json::from_slice(&out.stdout).expect("sync json");
+    assert_eq!(val["events_inserted"], 1);
+    assert_eq!(val["backfill_complete"], true);
+    assert_eq!(val["dedupe"]["canonical_listens"], 1);
 }

@@ -42,6 +42,12 @@ pub enum Command {
     Export(ExportArgs),
     /// Display library counts, dedupe ratio, source breakdown, and top artists/tracks
     Stats(StatsArgs),
+    /// Pull listening history incrementally from Last.fm, ListenBrainz, or Koito
+    Sync(SyncArgs),
+    /// Search canonical listens by artist, track, source, or date range
+    Query(QueryArgs),
+    /// Check SQLite integrity, WAL size, orphaned raw events, and stale batches
+    Doctor,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -221,4 +227,73 @@ pub struct StatsArgs {
     /// Number of top artists and tracks to display
     #[arg(long, default_value_t = 10)]
     pub top: usize,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum CliSyncProvider {
+    Lastfm,
+    Listenbrainz,
+    Koito,
+}
+
+#[derive(Debug, Args)]
+pub struct SyncArgs {
+    /// Remote scrobble provider
+    #[arg(value_enum)]
+    pub provider: CliSyncProvider,
+
+    /// Account username
+    #[arg(long)]
+    pub user: String,
+
+    /// Last.fm API key (env: LASTFM_API_KEY)
+    #[arg(long, env = "LASTFM_API_KEY")]
+    pub api_key: Option<String>,
+
+    /// ListenBrainz or Koito user token (env: LISTENBRAINZ_TOKEN / KOITO_TOKEN)
+    #[arg(long)]
+    pub token: Option<String>,
+
+    /// Custom API base URL (required for Koito; defaults to https://api.listenbrainz.org for ListenBrainz)
+    #[arg(long)]
+    pub base_url: Option<String>,
+
+    /// Optional lower-bound UTC timestamp or YYYY-MM-DD date
+    #[arg(long)]
+    pub from: Option<String>,
+
+    /// Reset cursor and re-scan full history (idempotent via source_event_hash)
+    #[arg(long)]
+    pub full: bool,
+
+    /// Skip automatic deduplication rebuild after sync
+    #[arg(long)]
+    pub no_dedupe: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct QueryArgs {
+    /// Case-insensitive artist substring filter
+    #[arg(long)]
+    pub artist: Option<String>,
+
+    /// Case-insensitive track substring filter
+    #[arg(long)]
+    pub track: Option<String>,
+
+    /// Restrict to listens with provenance in specified source
+    #[arg(long, value_enum)]
+    pub source: Option<CliSourceFilter>,
+
+    /// Inclusive start date (YYYY-MM-DD -> 00:00:00Z, or RFC3339)
+    #[arg(long)]
+    pub from: Option<String>,
+
+    /// Inclusive end date (YYYY-MM-DD -> 23:59:59Z, or RFC3339)
+    #[arg(long)]
+    pub to: Option<String>,
+
+    /// Maximum number of listens to return
+    #[arg(long, default_value_t = 50)]
+    pub limit: usize,
 }

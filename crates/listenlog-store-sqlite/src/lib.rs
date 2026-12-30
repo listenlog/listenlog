@@ -6,6 +6,7 @@ mod dedupe;
 mod error;
 mod import;
 mod migrate;
+mod phase1b;
 mod queries;
 
 use std::path::Path;
@@ -17,6 +18,7 @@ use rusqlite::{Connection, TransactionBehavior};
 pub use error::StoreError;
 pub use import::{MAX_REPORT_WARNINGS, MAX_STORED_WARNINGS_PER_BATCH};
 pub use migrate::CURRENT_SCHEMA_VERSION;
+pub use phase1b::{ListenQueryFilter, SyncStateRow};
 
 /// Synchronous `rusqlite` store backed by a single WAL-mode SQLite database.
 pub struct SqliteStore {
