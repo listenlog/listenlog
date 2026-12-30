@@ -7,20 +7,26 @@ use listenlog_core::{ProgressEvent, ProgressSink};
 
 use crate::commands::fmt_count;
 
-/// 2-line transient `indicatif` cockpit:
-/// - Default mode: warm, human-readable progress ("Saving to library... (142,300 plays)")
+/// Lazy 2-line transient `indicatif` cockpit:
+/// - Does NOT render anything until the first `ProgressEvent` arrives (so instant read-only
+///   commands like `query`, `stats`, and `doctor` never flash a spinner).
+/// - Default mode: warm, human-readable progress ("Saving plays to library... (142,300 plays)")
 /// - Verbose mode: full technical counters, batch counts, and throughput (`events/s`)
 ///
 /// Clears cleanly on `finish_and_clear()` before the final summary is printed.
 pub struct IndicatifCockpit {
-    multi: MultiProgress,
-    overall: ProgressBar,
-    active: ProgressBar,
     verbose: bool,
     state: Mutex<CockpitState>,
 }
 
+struct ActiveBars {
+    multi: MultiProgress,
+    overall: ProgressBar,
+    active: ProgressBar,
+}
+
 struct CockpitState {
+    bars: Option<ActiveBars>,
     started: Instant,
     completed_batches: u64,
     total_events: u64,
@@ -29,32 +35,10 @@ struct CockpitState {
 impl IndicatifCockpit {
     #[must_use]
     pub fn new(verbose: bool) -> Self {
-        let multi = MultiProgress::new();
-
-        let overall = multi.add(ProgressBar::new_spinner());
-        let overall_tpl = if verbose {
-            "{spinner:.cyan} [{elapsed_precise}] {msg}"
-        } else {
-            "{spinner:.cyan} {msg}"
-        };
-        if let Ok(style) = ProgressStyle::with_template(overall_tpl) {
-            overall.set_style(style);
-        }
-        overall.enable_steady_tick(Duration::from_millis(120));
-        overall.set_message("Preparing...");
-
-        let active = multi.add(ProgressBar::new_spinner());
-        if let Ok(style) = ProgressStyle::with_template("  {msg:.dim}") {
-            active.set_style(style);
-        }
-        active.enable_steady_tick(Duration::from_millis(120));
-
         Self {
-            multi,
-            overall,
-            active,
             verbose,
             state: Mutex::new(CockpitState {
+                bars: None,
                 started: Instant::now(),
                 completed_batches: 0,
                 total_events: 0,
@@ -64,12 +48,50 @@ impl IndicatifCockpit {
 
     /// Clears both transient progress bars so subsequent stdout output is spotless.
     pub fn finish_and_clear(&self) {
-        self.active.finish_and_clear();
-        self.overall.finish_and_clear();
-        let _ = self.multi.clear();
+        let Ok(mut state) = self.state.lock() else {
+            return;
+        };
+        if let Some(bars) = state.bars.take() {
+            bars.active.finish_and_clear();
+            bars.overall.finish_and_clear();
+            let _ = bars.multi.clear();
+        }
+    }
+
+    fn ensure_bars<'a>(&self, state: &'a mut CockpitState) -> &'a ActiveBars {
+        state.bars.get_or_insert_with(|| {
+            state.started = Instant::now();
+            let multi = MultiProgress::new();
+
+            let overall = multi.add(ProgressBar::new_spinner());
+            let overall_tpl = if self.verbose {
+                "{spinner:.cyan} [{elapsed_precise}] {msg}"
+            } else {
+                "{spinner:.cyan} {msg}"
+            };
+            if let Ok(style) = ProgressStyle::with_template(overall_tpl) {
+                overall.set_style(style);
+            }
+            overall.enable_steady_tick(Duration::from_millis(120));
+
+            let active = multi.add(ProgressBar::new_spinner());
+            if let Ok(style) = ProgressStyle::with_template("  {msg:.dim}") {
+                active.set_style(style);
+            }
+            active.enable_steady_tick(Duration::from_millis(120));
+
+            ActiveBars {
+                multi,
+                overall,
+                active,
+            }
+        })
     }
 
     fn refresh_overall(&self, state: &CockpitState, stage: &str) {
+        let Some(ref bars) = state.bars else {
+            return;
+        };
         if self.verbose {
             let elapsed = state.started.elapsed().as_secs_f64();
             let rate = if elapsed > 0.05 {
@@ -78,7 +100,7 @@ impl IndicatifCockpit {
                 state.total_events
             };
             let (verb, _) = format_stage_verbose(stage);
-            self.overall.set_message(format!(
+            bars.overall.set_message(format!(
                 "{verb} | {} batch(es) | {} events ({}/s)",
                 state.completed_batches,
                 fmt_count(state.total_events),
@@ -87,12 +109,12 @@ impl IndicatifCockpit {
         } else {
             let phrase = friendly_phase(stage);
             if state.total_events > 0 {
-                self.overall.set_message(format!(
+                bars.overall.set_message(format!(
                     "{phrase} ({} plays)",
                     fmt_count(state.total_events)
                 ));
             } else {
-                self.overall.set_message(phrase.to_string());
+                bars.overall.set_message(phrase.to_string());
             }
         }
     }
@@ -106,16 +128,17 @@ impl ProgressSink for IndicatifCockpit {
 
         match event {
             ProgressEvent::StageStarted { stage, total } => {
-                if self.verbose {
+                let msg = if self.verbose {
                     let (verb, label) = format_stage_verbose(&stage);
                     if let Some(n) = total {
-                        self.active.set_message(format!("{verb} {label} (0/{n})"));
+                        format!("{verb} {label} (0/{n})")
                     } else {
-                        self.active.set_message(format!("{verb} {label}..."));
+                        format!("{verb} {label}...")
                     }
                 } else {
-                    self.active.set_message(friendly_detail(&stage));
-                }
+                    friendly_detail(&stage)
+                };
+                self.ensure_bars(&mut state).active.set_message(msg);
                 self.refresh_overall(&state, &stage);
             }
             ProgressEvent::Progress {
@@ -124,24 +147,27 @@ impl ProgressSink for IndicatifCockpit {
                 total,
                 message,
             } => {
-                if self.verbose {
+                let msg = if self.verbose {
                     let (verb, label) = format_stage_verbose(&stage);
-                    if let Some(msg) = message {
-                        self.active.set_message(msg);
+                    if let Some(m) = message {
+                        Some(m)
                     } else if let Some(len) = total {
-                        self.active
-                            .set_message(format!("{verb} {label} ({current}/{len})"));
+                        Some(format!("{verb} {label} ({current}/{len})"))
                     } else {
-                        self.active
-                            .set_message(format!("{verb} {label} ({current})"));
+                        Some(format!("{verb} {label} ({current})"))
                     }
                 } else if let Some(len) = total {
                     let detail = friendly_detail(&stage);
-                    self.active.set_message(format!(
+                    Some(format!(
                         "{detail} ({} / {})",
                         fmt_count(current),
                         fmt_count(len)
-                    ));
+                    ))
+                } else {
+                    message
+                };
+                if let Some(m) = msg {
+                    self.ensure_bars(&mut state).active.set_message(m);
                 }
             }
             ProgressEvent::StageFinished { stage, processed } => {
