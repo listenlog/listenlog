@@ -1,4 +1,4 @@
-//! `LOG` tab view: chronological listen table and live Provenance Inspector side-pane.
+//! `Plays` tab view: full-library searchable history table and Source Details side-pane.
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
@@ -6,20 +6,21 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Cell, Paragraph, Row, Table, TableState, Wrap};
 
+use crate::commands::fmt_count;
 use crate::tui::app::AppState;
 use crate::tui::ui::{
-    BG_CHASSIS, CYAN, FG, GREEN, MUTED, format_ms, format_utc_short, panel_block,
+    AMBER, BG_CHASSIS, CYAN, FG, GREEN, MUTED, format_ms, format_utc_short, panel_block,
 };
 use crate::tui::ui_views::reason_color;
 
-pub fn render_log_tab(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
-    let body = if app.editing_filter || !app.filter_text.is_empty() {
+pub fn render_plays_tab(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
+    let body = if app.editing_filter || !app.filter_text.is_empty() || app.source_filter.is_some() {
         let rows = Layout::default()
             .direction(Direction::Vertical)
             .constraints([Constraint::Length(3), Constraint::Min(5)])
             .split(area);
         let cursor = if app.editing_filter { "▌" } else { "" };
-        let filter_p = Paragraph::new(Line::from(vec![
+        let mut spans = vec![
             Span::styled(
                 " / ",
                 Style::default().fg(CYAN).add_modifier(Modifier::BOLD),
@@ -28,15 +29,21 @@ pub fn render_log_tab(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
                 format!("{}{}", app.filter_text, cursor),
                 Style::default().fg(FG),
             ),
-        ]))
-        .block(panel_block("FILTER"));
+        ];
+        if let Some(src) = app.source_filter {
+            spans.push(Span::styled(
+                format!("   [source: {src}]"),
+                Style::default().fg(AMBER),
+            ));
+        }
+        let filter_p = Paragraph::new(Line::from(spans)).block(panel_block("SEARCH LIBRARY"));
         frame.render_widget(filter_p, rows[0]);
         rows[1]
     } else {
         area
     };
 
-    let cols = if app.show_provenance {
+    let cols = if app.show_details {
         Layout::default()
             .direction(Direction::Horizontal)
             .constraints([Constraint::Percentage(64), Constraint::Percentage(36)])
@@ -68,8 +75,14 @@ pub fn render_log_tab(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
         })
         .collect();
 
-    let header = Row::new(["UTC", "ARTIST", "TRACK", "DUR", "SOURCE", "N"])
+    let header = Row::new(["DATE (UTC)", "ARTIST", "TRACK", "TIME", "SOURCE", "N"])
         .style(Style::default().fg(CYAN).add_modifier(Modifier::BOLD));
+
+    let title = format!(
+        "PLAY HISTORY ({} of {})",
+        fmt_count(app.listens.len() as u64),
+        fmt_count(app.total_matching_plays)
+    );
 
     let table = Table::new(
         rows,
@@ -89,45 +102,45 @@ pub fn render_log_tab(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
             .fg(BG_CHASSIS)
             .add_modifier(Modifier::BOLD),
     )
-    .block(panel_block("FLIGHT LOG"));
+    .block(panel_block(&title));
 
     let mut state = TableState::default();
     if !app.listens.is_empty() {
-        state.select(Some(app.selected_log));
+        state.select(Some(app.selected_play));
     }
     frame.render_stateful_widget(table, cols[0], &mut state);
 
-    if app.show_provenance && cols.len() > 1 {
-        render_provenance_pane(frame, cols[1], app);
+    if app.show_details && cols.len() > 1 {
+        render_details_pane(frame, cols[1], app);
     }
 }
 
-fn render_provenance_pane(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
-    let lines = match &app.selected_provenance {
-        Some(prov) => {
+fn render_details_pane(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
+    let lines = match &app.selected_details {
+        Some(item) => {
             let mut out = vec![
                 Line::from(vec![
-                    Span::styled("LISTEN #", Style::default().fg(MUTED)),
+                    Span::styled("Play #", Style::default().fg(MUTED)),
                     Span::styled(
-                        prov.listen.id.to_string(),
+                        item.listen.id.to_string(),
                         Style::default().fg(CYAN).add_modifier(Modifier::BOLD),
                     ),
                     Span::styled(
-                        format!("  ({} raw)", prov.sources.len()),
+                        format!("  ({} source record(s))", item.sources.len()),
                         Style::default().fg(GREEN),
                     ),
                 ]),
                 Line::from(Span::styled(
-                    format!("{} — {}", prov.listen.artist, prov.listen.track),
+                    format!("{} — {}", item.listen.artist, item.listen.track),
                     Style::default().fg(FG).add_modifier(Modifier::BOLD),
                 )),
                 Line::from(Span::styled(
-                    format!("Album: {}", prov.listen.album.as_deref().unwrap_or("—")),
+                    format!("Album: {}", item.listen.album.as_deref().unwrap_or("—")),
                     Style::default().fg(MUTED),
                 )),
                 Line::from(""),
             ];
-            for src in &prov.sources {
+            for src in &item.sources {
                 out.push(Line::from(vec![
                     Span::styled(format!("#{} ", src.id), Style::default().fg(CYAN)),
                     Span::styled(src.source.as_str(), Style::default().fg(FG)),
@@ -138,7 +151,7 @@ fn render_provenance_pane(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
                 ]));
                 out.push(Line::from(Span::styled(
                     format!(
-                        "   {}  dur={}",
+                        "   {}  duration {}",
                         format_utc_short(src.started_at_utc),
                         format_ms(src.ms_played)
                     ),
@@ -148,13 +161,13 @@ fn render_provenance_pane(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
             out
         }
         None => vec![Line::from(Span::styled(
-            "Select a play to inspect raw provenance",
+            "Select a play to inspect its source records",
             Style::default().fg(MUTED),
         ))],
     };
 
     let pane = Paragraph::new(lines)
         .wrap(Wrap { trim: true })
-        .block(panel_block("PROVENANCE INSPECTOR"));
+        .block(panel_block("SOURCE DETAILS"));
     frame.render_widget(pane, area);
 }

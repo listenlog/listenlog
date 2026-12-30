@@ -1,4 +1,4 @@
-//! CAD / Flight Instrument top-level frame layout and color palette (`DESIGN.md`).
+//! Top-level TUI layout and dark color palette.
 
 use listenlog_core::exporters::format_utc_iso;
 use ratatui::Frame;
@@ -39,16 +39,16 @@ pub fn render(frame: &mut Frame<'_>, app: &AppState) {
     render_header(frame, chunks[0], app);
 
     match app.active_tab {
-        ActiveTab::Log => ui_log::render_log_tab(frame, chunks[1], app),
-        ActiveTab::Dedupe => ui_views::render_dedupe_tab(frame, chunks[1], app),
-        ActiveTab::Sources => ui_views::render_sources_tab(frame, chunks[1], app),
+        ActiveTab::Plays => ui_log::render_plays_tab(frame, chunks[1], app),
+        ActiveTab::Merged => ui_views::render_merged_tab(frame, chunks[1], app),
+        ActiveTab::Overview => ui_views::render_overview_tab(frame, chunks[1], app),
     }
 
     render_footer(frame, chunks[2], app);
 }
 
 fn render_header(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
-    let tabs = [ActiveTab::Log, ActiveTab::Dedupe, ActiveTab::Sources];
+    let tabs = [ActiveTab::Plays, ActiveTab::Merged, ActiveTab::Overview];
     let mut spans = vec![
         Span::styled(
             " LISTENLOG ",
@@ -57,7 +57,7 @@ fn render_header(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
                 .bg(CYAN)
                 .add_modifier(Modifier::BOLD),
         ),
-        Span::styled(" // ", Style::default().fg(BORDER)),
+        Span::styled("  ", Style::default()),
     ];
 
     for (idx, tab) in tabs.iter().enumerate() {
@@ -74,32 +74,39 @@ fn render_header(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     }
 
     spans.push(Span::styled("│ ", Style::default().fg(BORDER)));
-    spans.push(Span::styled("RAW ", Style::default().fg(MUTED)));
-    spans.push(Span::styled(
-        fmt_count(app.stats.raw_events),
-        Style::default().fg(FG).add_modifier(Modifier::BOLD),
-    ));
-    spans.push(Span::styled("  CANON ", Style::default().fg(MUTED)));
+    spans.push(Span::styled("Plays ", Style::default().fg(MUTED)));
     spans.push(Span::styled(
         fmt_count(app.stats.canonical_listens),
         Style::default().fg(GREEN).add_modifier(Modifier::BOLD),
     ));
+    spans.push(Span::styled("  Raw ", Style::default().fg(MUTED)));
     spans.push(Span::styled(
-        format!("  DEDUPE {:.1}%", app.stats.dedupe_ratio * 100.0),
+        fmt_count(app.stats.raw_events),
+        Style::default().fg(FG),
+    ));
+    spans.push(Span::styled(
+        format!("  Merged {:.1}%", app.stats.dedupe_ratio * 100.0),
         Style::default().fg(AMBER),
     ));
 
-    let header = Paragraph::new(Line::from(spans)).block(panel_block("INSTRUMENT DECK"));
+    let header = Paragraph::new(Line::from(spans)).block(
+        Block::default()
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(BORDER))
+            .style(Style::default().bg(BG_PANEL).fg(FG)),
+    );
     frame.render_widget(header, area);
 }
 
 fn render_footer(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     let keys = match app.active_tab {
-        ActiveTab::Log => {
-            "[↑/↓] Move  [/] Filter  [c] Clear  [Enter] Provenance  [m] Merge+Next  [r] Reload  [q] Quit"
+        ActiveTab::Plays => {
+            "[↑/↓] Move  [/] Search  [f] Source  [c] Clear  [Enter] Details  [m] Merge+Next  [q] Quit"
         }
-        ActiveTab::Dedupe => "[↑/↓] Move  [s] Force Split  [m] Pin Merge  [r] Reload  [q] Quit",
-        ActiveTab::Sources => "[1-3/Tab] Switch View  [r] Reload  [q] Quit",
+        ActiveTab::Merged => {
+            "[↑/↓] Move  [/] Search  [c] Clear  [s] Split  [m] Keep Merged  [r] Reload  [q] Quit"
+        }
+        ActiveTab::Overview => "[1-3/Tab] Switch Tab  [r] Reload  [q] Quit",
     };
 
     let line = Line::from(vec![
@@ -109,7 +116,12 @@ fn render_footer(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
         Span::styled(keys, Style::default().fg(MUTED)),
     ]);
 
-    let footer = Paragraph::new(line).block(panel_block("TELEMETRY"));
+    let footer = Paragraph::new(line).block(
+        Block::default()
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(BORDER))
+            .style(Style::default().bg(BG_PANEL).fg(FG)),
+    );
     frame.render_widget(footer, area);
 }
 

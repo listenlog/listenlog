@@ -118,13 +118,55 @@ impl SqliteStore {
         Ok(Some(ListenProvenance { listen, sources }))
     }
 
-    /// Loads the most recent merged listens (`source_count > 1`) with their provenance rows.
+    /// Loads the most recent merged listens (`source_count > 1`) with their source records.
     pub fn query_merged_listens(&self, limit: usize) -> Result<Vec<ListenProvenance>, StoreError> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id FROM listens WHERE source_count > 1 ORDER BY started_at_utc DESC LIMIT ?1",
-        )?;
+        self.query_merged_listens_filtered(None, limit, 0)
+    }
+
+    /// Counts merged listens (`source_count > 1`) matching an optional full-DB search string.
+    pub fn count_merged_listens(&self, search: Option<&str>) -> Result<u64, StoreError> {
+        let mut sql = String::from("SELECT COUNT(*) FROM listens l WHERE l.source_count > 1");
+        let mut bind = Vec::new();
+        if let Some(q) = search.map(str::trim).filter(|s| !s.is_empty()) {
+            let pat = format!("%{q}%");
+            sql.push_str(
+                " AND (LOWER(l.artist) LIKE LOWER(?) OR LOWER(l.track) LIKE LOWER(?) OR LOWER(COALESCE(l.album, '')) LIKE LOWER(?))",
+            );
+            bind.push(SqlValue::Text(pat.clone()));
+            bind.push(SqlValue::Text(pat.clone()));
+            bind.push(SqlValue::Text(pat));
+        }
+        let count: i64 = self
+            .conn
+            .query_row(&sql, params_from_iter(bind), |row| row.get(0))?;
+        Ok(count.max(0) as u64)
+    }
+
+    /// Loads merged listens (`source_count > 1`) matching an optional full-DB search string with pagination.
+    pub fn query_merged_listens_filtered(
+        &self,
+        search: Option<&str>,
+        limit: usize,
+        offset: usize,
+    ) -> Result<Vec<ListenProvenance>, StoreError> {
+        let mut sql = String::from("SELECT l.id FROM listens l WHERE l.source_count > 1");
+        let mut bind = Vec::new();
+        if let Some(q) = search.map(str::trim).filter(|s| !s.is_empty()) {
+            let pat = format!("%{q}%");
+            sql.push_str(
+                " AND (LOWER(l.artist) LIKE LOWER(?) OR LOWER(l.track) LIKE LOWER(?) OR LOWER(COALESCE(l.album, '')) LIKE LOWER(?))",
+            );
+            bind.push(SqlValue::Text(pat.clone()));
+            bind.push(SqlValue::Text(pat.clone()));
+            bind.push(SqlValue::Text(pat));
+        }
+        sql.push_str(" ORDER BY l.started_at_utc DESC, l.id DESC LIMIT ? OFFSET ?");
+        bind.push(SqlValue::Integer(limit as i64));
+        bind.push(SqlValue::Integer(offset as i64));
+
+        let mut stmt = self.conn.prepare(&sql)?;
         let ids: Vec<i64> = stmt
-            .query_map(params![limit as i64], |row| row.get(0))?
+            .query_map(params_from_iter(bind), |row| row.get(0))?
             .collect::<Result<Vec<_>, _>>()?;
         let mut out = Vec::with_capacity(ids.len());
         for id in ids {

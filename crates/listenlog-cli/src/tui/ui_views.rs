@@ -1,4 +1,4 @@
-//! `DEDUPE` and `SOURCES` tab views for the `ratatui` cockpit.
+//! `Merged` and `Overview` tab views for the interactive terminal UI.
 
 use listenlog_core::MatchReason;
 use ratatui::Frame;
@@ -13,11 +13,34 @@ use crate::tui::ui::{
     AMBER, BG_CHASSIS, CYAN, FG, GREEN, MUTED, format_ms, format_utc_short, panel_block,
 };
 
-pub fn render_dedupe_tab(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
+pub fn render_merged_tab(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
+    let body = if app.editing_filter || !app.filter_text.is_empty() {
+        let rows = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Length(3), Constraint::Min(5)])
+            .split(area);
+        let cursor = if app.editing_filter { "▌" } else { "" };
+        let filter_p = Paragraph::new(Line::from(vec![
+            Span::styled(
+                " / ",
+                Style::default().fg(CYAN).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                format!("{}{}", app.filter_text, cursor),
+                Style::default().fg(FG),
+            ),
+        ]))
+        .block(panel_block("SEARCH MERGED PLAYS"));
+        frame.render_widget(filter_p, rows[0]);
+        rows[1]
+    } else {
+        area
+    };
+
     let cols = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Percentage(52), Constraint::Percentage(48)])
-        .split(area);
+        .split(body);
 
     let rows: Vec<Row<'_>> = app
         .merged
@@ -40,8 +63,13 @@ pub fn render_dedupe_tab(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
         })
         .collect();
 
-    let header = Row::new(["UTC", "ARTIST", "TRACK", "REASON", "N"])
+    let header = Row::new(["DATE (UTC)", "ARTIST", "TRACK", "MATCH", "N"])
         .style(Style::default().fg(CYAN).add_modifier(Modifier::BOLD));
+    let title = format!(
+        "MERGED PLAYS ({} of {})",
+        fmt_count(app.merged.len() as u64),
+        fmt_count(app.total_matching_merged)
+    );
     let table = Table::new(
         rows,
         [
@@ -59,19 +87,19 @@ pub fn render_dedupe_tab(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
             .fg(BG_CHASSIS)
             .add_modifier(Modifier::BOLD),
     )
-    .block(panel_block("MERGED CLUSTERS"));
+    .block(panel_block(&title));
 
     let mut state = TableState::default();
     if !app.merged.is_empty() {
-        state.select(Some(app.selected_dedupe));
+        state.select(Some(app.selected_merged));
     }
     frame.render_stateful_widget(table, cols[0], &mut state);
 
-    let detail_lines = match app.merged.get(app.selected_dedupe) {
+    let detail_lines = match app.merged.get(app.selected_merged) {
         Some(item) => {
             let mut out = vec![
                 Line::from(vec![
-                    Span::styled("SAVED OVERRIDES: ", Style::default().fg(MUTED)),
+                    Span::styled("Saved manual rules: ", Style::default().fg(MUTED)),
                     Span::styled(
                         app.overrides.len().to_string(),
                         Style::default().fg(AMBER).add_modifier(Modifier::BOLD),
@@ -82,7 +110,7 @@ pub fn render_dedupe_tab(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
             for src in &item.sources {
                 out.push(Line::from(vec![
                     Span::styled(
-                        format!("RAW #{}  ", src.id),
+                        format!("Record #{}  ", src.id),
                         Style::default().fg(CYAN).add_modifier(Modifier::BOLD),
                     ),
                     Span::styled(src.source.as_str(), Style::default().fg(FG)),
@@ -97,7 +125,7 @@ pub fn render_dedupe_tab(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
                 )));
                 out.push(Line::from(Span::styled(
                     format!(
-                        "  {}  dur={}",
+                        "  {}  duration {}",
                         format_utc_short(src.started_at_utc),
                         format_ms(src.ms_played)
                     ),
@@ -108,21 +136,21 @@ pub fn render_dedupe_tab(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
             out
         }
         None => vec![Line::from(Span::styled(
-            "No merged clusters in library (or all split via overrides).",
+            "No merged plays match the current search.",
             Style::default().fg(MUTED),
         ))],
     };
 
     let detail = Paragraph::new(detail_lines)
         .wrap(Wrap { trim: true })
-        .block(panel_block("PAIR COMPARISON // [s] SPLIT  [m] PIN MERGE"));
+        .block(panel_block("SOURCE RECORDS ([s] Split  [m] Keep Merged)"));
     frame.render_widget(detail, cols[1]);
 }
 
-pub fn render_sources_tab(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
+pub fn render_overview_tab(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     let rows = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Percentage(46), Constraint::Percentage(54)])
+        .constraints([Constraint::Percentage(44), Constraint::Percentage(56)])
         .split(area);
 
     let total_raw = app.stats.raw_events.max(1) as f64;
@@ -143,11 +171,11 @@ pub fn render_sources_tab(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
 
     let span_label = match (app.stats.earliest_utc, app.stats.latest_utc) {
         (Some(e), Some(l)) => format!(
-            "SOURCE COVERAGE // {} → {}",
+            "SOURCES ({} → {})",
             format_utc_short(e),
             format_utc_short(l)
         ),
-        _ => "SOURCE COVERAGE".to_string(),
+        _ => "SOURCES".to_string(),
     };
 
     let src_table = Table::new(
@@ -160,7 +188,7 @@ pub fn render_sources_tab(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
         ],
     )
     .header(
-        Row::new(["SOURCE", "RAW EVENTS", "PRIMARY LISTENS", "SHARE"])
+        Row::new(["SOURCE", "RAW RECORDS", "PRIMARY PLAYS", "SHARE"])
             .style(Style::default().fg(CYAN).add_modifier(Modifier::BOLD)),
     )
     .block(panel_block(&span_label));

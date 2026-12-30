@@ -7,7 +7,7 @@ use listenlog_store_sqlite::SqliteStore;
 use crate::tui::app::{ActiveTab, AppState};
 
 #[test]
-fn app_state_loads_filters_and_force_splits_merged_listen() {
+fn app_state_searches_full_db_and_force_splits_merged_listen() {
     let mut store = SqliteStore::open_in_memory().unwrap();
 
     let spotify_json = r#"[
@@ -50,17 +50,19 @@ fn app_state_loads_filters_and_force_splits_merged_listen() {
 
     let mut app = AppState::load(&store).unwrap();
     assert_eq!(app.listens.len(), 2);
+    assert_eq!(app.total_matching_plays, 2);
     assert_eq!(app.merged.len(), 1);
-    assert!(app.selected_provenance.is_some());
+    assert!(app.selected_details.is_some());
 
     app.filter_text = "Digital".into();
-    app.apply_filter(&store).unwrap();
+    app.apply_search(&store).unwrap();
     assert_eq!(app.listens.len(), 1);
+    assert_eq!(app.total_matching_plays, 1);
     assert_eq!(app.listens[0].track, "Digital Love");
 
     app.filter_text.clear();
-    app.apply_filter(&store).unwrap();
-    app.set_tab(ActiveTab::Dedupe);
+    app.apply_search(&store).unwrap();
+    app.set_tab(ActiveTab::Merged);
     app.force_split_selected(&mut store).unwrap();
     assert_eq!(app.merged.len(), 0);
     assert_eq!(app.listens.len(), 3);

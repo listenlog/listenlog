@@ -1,5 +1,6 @@
-//! Feature-gated `ratatui` CAD / Flight Instrument terminal cockpit (`listenlog tui`).
+//! Feature-gated `ratatui` interactive terminal UI (`listenlog tui`).
 
+mod actions;
 mod app;
 #[cfg(test)]
 mod tests;
@@ -105,11 +106,11 @@ fn handle_key(
         match key.code {
             KeyCode::Esc => {
                 app.editing_filter = false;
-                app.status_line = "Filter edit cancelled".to_string();
+                app.status_line = "Search cancelled".to_string();
             }
             KeyCode::Enter => {
                 app.editing_filter = false;
-                app.apply_filter(store)?;
+                app.apply_search(store)?;
             }
             KeyCode::Backspace => {
                 app.filter_text.pop();
@@ -124,40 +125,51 @@ fn handle_key(
 
     match key.code {
         KeyCode::Char('q') | KeyCode::Esc => return Ok(true),
-        KeyCode::Char('1') => app.set_tab(ActiveTab::Log),
-        KeyCode::Char('2') => app.set_tab(ActiveTab::Dedupe),
-        KeyCode::Char('3') => app.set_tab(ActiveTab::Sources),
+        KeyCode::Char('1') => app.set_tab(ActiveTab::Plays),
+        KeyCode::Char('2') => app.set_tab(ActiveTab::Merged),
+        KeyCode::Char('3') => app.set_tab(ActiveTab::Overview),
         KeyCode::Tab => app.next_tab(),
         KeyCode::BackTab => app.prev_tab(),
-        KeyCode::Down | KeyCode::Char('j') => app.move_selection(1, store),
-        KeyCode::Up | KeyCode::Char('k') => app.move_selection(-1, store),
-        KeyCode::PageDown => app.move_selection(15, store),
-        KeyCode::PageUp => app.move_selection(-15, store),
+        KeyCode::Down | KeyCode::Char('j') => app.move_selection(1, store)?,
+        KeyCode::Up | KeyCode::Char('k') => app.move_selection(-1, store)?,
+        KeyCode::PageDown => app.move_selection(20, store)?,
+        KeyCode::PageUp => app.move_selection(-20, store)?,
         KeyCode::Home | KeyCode::Char('g') => app.jump_top(store),
-        KeyCode::End | KeyCode::Char('G') => app.jump_bottom(store),
-        KeyCode::Enter if app.active_tab == ActiveTab::Log => {
-            app.show_provenance = !app.show_provenance;
-            app.refresh_log_provenance(store);
+        KeyCode::End | KeyCode::Char('G') => app.jump_bottom(store)?,
+        KeyCode::Enter if app.active_tab == ActiveTab::Plays => {
+            app.show_details = !app.show_details;
+            app.refresh_play_details(store);
         }
-        KeyCode::Char('/') if app.active_tab == ActiveTab::Log => {
+        KeyCode::Char('/')
+            if app.active_tab == ActiveTab::Plays || app.active_tab == ActiveTab::Merged =>
+        {
             app.editing_filter = true;
-            app.status_line = "Filter by artist or track (Enter to apply, Esc to cancel)".into();
+            app.status_line =
+                "Search entire library by artist, track, or album (Enter to apply, Esc to cancel)"
+                    .into();
         }
-        KeyCode::Char('c') if app.active_tab == ActiveTab::Log && !app.filter_text.is_empty() => {
+        KeyCode::Char('f') if app.active_tab == ActiveTab::Plays => {
+            app.cycle_source_filter(store)?;
+        }
+        KeyCode::Char('c')
+            if (app.active_tab == ActiveTab::Plays || app.active_tab == ActiveTab::Merged)
+                && (!app.filter_text.is_empty() || app.source_filter.is_some()) =>
+        {
             app.filter_text.clear();
-            app.apply_filter(store)?;
+            app.source_filter = None;
+            app.apply_search(store)?;
         }
-        KeyCode::Char('s') if app.active_tab == ActiveTab::Dedupe => {
+        KeyCode::Char('s') if app.active_tab == ActiveTab::Merged => {
             app.force_split_selected(store)?;
         }
         KeyCode::Char('m')
-            if app.active_tab == ActiveTab::Dedupe || app.active_tab == ActiveTab::Log =>
+            if app.active_tab == ActiveTab::Merged || app.active_tab == ActiveTab::Plays =>
         {
             app.force_merge_selected(store)?;
         }
         KeyCode::Char('r') => {
             app.reload(store)?;
-            app.status_line = "Reloaded library telemetry from SQLite".to_string();
+            app.status_line = "Reloaded library from database".to_string();
         }
         _ => {}
     }

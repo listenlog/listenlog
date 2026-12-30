@@ -18,15 +18,18 @@ pub struct SyncStateRow {
     pub backfill_complete: bool,
 }
 
-/// Filter parameters for `listenlog query`.
+/// Filter parameters for `listenlog query` and TUI search/pagination.
 #[derive(Debug, Default, Clone)]
 pub struct ListenQueryFilter {
     pub artist: Option<String>,
     pub track: Option<String>,
+    /// Case-insensitive substring matched against artist, track, or album.
+    pub search: Option<String>,
     pub source: Option<SourceKind>,
     pub from_utc: Option<i64>,
     pub to_utc: Option<i64>,
     pub limit: usize,
+    pub offset: usize,
 }
 
 impl SqliteStore {
@@ -175,6 +178,16 @@ impl SqliteStore {
         Ok(inserted)
     }
 
+    /// Counts total canonical listens matching `filter` across the full database.
+    pub fn count_listens(&self, filter: &ListenQueryFilter) -> Result<u64, StoreError> {
+        let mut sql = String::from("SELECT COUNT(*) FROM listens l WHERE 1 = 1");
+        let bind = append_listen_where(&mut sql, filter);
+        let count: i64 = self
+            .conn
+            .query_row(&sql, params_from_iter(bind), |row| row.get(0))?;
+        Ok(count.max(0) as u64)
+    }
+
     /// Queries canonical listens matching case-insensitive substring filters, ordered `started_at_utc DESC`.
     pub fn query_listens(
         &self,
@@ -187,38 +200,12 @@ impl SqliteStore {
              FROM listens l
              WHERE 1 = 1",
         );
-        let mut bind: Vec<SqlValue> = Vec::new();
-
-        if let Some(ref artist) = filter.artist {
-            sql.push_str(" AND LOWER(l.artist) LIKE LOWER(?)");
-            bind.push(SqlValue::Text(format!("%{artist}%")));
-        }
-        if let Some(ref track) = filter.track {
-            sql.push_str(" AND LOWER(l.track) LIKE LOWER(?)");
-            bind.push(SqlValue::Text(format!("%{track}%")));
-        }
-        if let Some(src) = filter.source {
-            sql.push_str(
-                " AND EXISTS (
-                    SELECT 1 FROM listen_sources ls
-                    JOIN raw_events re ON re.id = ls.raw_event_id
-                    WHERE ls.listen_id = l.id AND re.source = ?
-                  )",
-            );
-            bind.push(SqlValue::Text(src.as_str().to_string()));
-        }
-        if let Some(from) = filter.from_utc {
-            sql.push_str(" AND l.started_at_utc >= ?");
-            bind.push(SqlValue::Integer(from));
-        }
-        if let Some(to) = filter.to_utc {
-            sql.push_str(" AND l.started_at_utc <= ?");
-            bind.push(SqlValue::Integer(to));
-        }
+        let mut bind = append_listen_where(&mut sql, filter);
 
         let limit = if filter.limit == 0 { 50 } else { filter.limit };
-        sql.push_str(" ORDER BY l.started_at_utc DESC, l.id DESC LIMIT ?");
+        sql.push_str(" ORDER BY l.started_at_utc DESC, l.id DESC LIMIT ? OFFSET ?");
         bind.push(SqlValue::Integer(limit as i64));
+        bind.push(SqlValue::Integer(filter.offset as i64));
 
         let mut stmt = self.conn.prepare(&sql)?;
         let rows = stmt.query_map(params_from_iter(bind), |row| {
@@ -327,4 +314,47 @@ impl SqliteStore {
             stale_running_batches,
         })
     }
+}
+
+fn append_listen_where(sql: &mut String, filter: &ListenQueryFilter) -> Vec<SqlValue> {
+    let mut bind = Vec::new();
+    if let Some(ref artist) = filter.artist {
+        sql.push_str(" AND LOWER(l.artist) LIKE LOWER(?)");
+        bind.push(SqlValue::Text(format!("%{artist}%")));
+    }
+    if let Some(ref track) = filter.track {
+        sql.push_str(" AND LOWER(l.track) LIKE LOWER(?)");
+        bind.push(SqlValue::Text(format!("%{track}%")));
+    }
+    if let Some(ref q) = filter.search {
+        let trimmed = q.trim();
+        if !trimmed.is_empty() {
+            let pat = format!("%{trimmed}%");
+            sql.push_str(
+                " AND (LOWER(l.artist) LIKE LOWER(?) OR LOWER(l.track) LIKE LOWER(?) OR LOWER(COALESCE(l.album, '')) LIKE LOWER(?))",
+            );
+            bind.push(SqlValue::Text(pat.clone()));
+            bind.push(SqlValue::Text(pat.clone()));
+            bind.push(SqlValue::Text(pat));
+        }
+    }
+    if let Some(src) = filter.source {
+        sql.push_str(
+            " AND EXISTS (
+                SELECT 1 FROM listen_sources ls
+                JOIN raw_events re ON re.id = ls.raw_event_id
+                WHERE ls.listen_id = l.id AND re.source = ?
+              )",
+        );
+        bind.push(SqlValue::Text(src.as_str().to_string()));
+    }
+    if let Some(from) = filter.from_utc {
+        sql.push_str(" AND l.started_at_utc >= ?");
+        bind.push(SqlValue::Integer(from));
+    }
+    if let Some(to) = filter.to_utc {
+        sql.push_str(" AND l.started_at_utc <= ?");
+        bind.push(SqlValue::Integer(to));
+    }
+    bind
 }

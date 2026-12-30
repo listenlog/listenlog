@@ -266,10 +266,12 @@ fn build_filter(
     Ok(ListenQueryFilter {
         artist,
         track,
+        search: None,
         source: source.map(Into::into),
         from_utc,
         to_utc,
         limit,
+        offset: 0,
     })
 }
 

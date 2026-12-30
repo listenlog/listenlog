@@ -50,7 +50,7 @@ pub enum Command {
     Query(QueryArgs),
     /// Check SQLite integrity, WAL size, orphaned raw events, and stale batches
     Doctor,
-    /// Launch the interactive CAD / Flight Instrument terminal cockpit
+    /// Launch the interactive terminal UI
     Tui,
 }
 
@@ -350,7 +350,7 @@ pub enum QueryCommand {
     Tracks(QueryTracksArgs),
     /// Unique artists ranked by play count, unique tracks, and listening time
     Artists(QueryArtistsArgs),
-    /// Show the raw source provenance records merged into a canonical listen
+    /// Show the raw source records merged into a single play
     Sources {
         /// Canonical listen ID (shown with `query plays -v` or `--json`)
         listen_id: i64,
