@@ -22,4 +22,13 @@ pub enum IoError {
 
     #[error("unrecognized input format: {0}")]
     UnrecognizedFormat(String),
+
+    #[error("HTTP request error: {0}")]
+    Http(String),
+
+    #[error("remote API error: {0}")]
+    Api(String),
+
+    #[error("sync interrupted")]
+    Interrupted,
 }
