@@ -42,6 +42,7 @@ fn run_lastfm_auth(ctx: &RunContext, args: &AuthArgs) -> Result<(), CliError> {
         })?;
     let base_url = args.base_url.as_deref().unwrap_or(DEFAULT_LASTFM_BASE_URL);
 
+    eprintln!("Requesting authorization token from Last.fm...");
     let token = request_lastfm_auth_token(base_url, &api_key, &api_secret)?;
     let url = lastfm_authorize_url(&api_key, &token);
 
