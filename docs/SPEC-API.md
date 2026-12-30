@@ -31,9 +31,10 @@ listenlog import <PATHS>... [OPTIONS]
 Rebuild or inspect canonical `listens` from `raw_events` (single deterministic full-rebuild path).
 ```text
 listenlog dedupe [OPTIONS]
-  --window-secs <N>        Point-to-point complete-linkage window (default: 180)
-  --grace-secs <N>         Interval-to-point grace margin (default: 60)
-  --same-source-secs <N>   Same-source double-scrobble guard (default: 5)
+  --window-secs <N>        Point-to-point complete-linkage window (default: from db_meta, initially 180)
+  --grace-secs <N>         Interval-to-point grace margin (default: from db_meta, initially 60)
+  --same-source-secs <N>   Same-source double-scrobble guard (default: from db_meta, initially 5)
+  --save-defaults          Persist the resolved threshold flags to `db_meta` for future `dedupe`/`import` runs (cannot combine with `--dry-run`, exits `2`)
   --dry-run                Compute and display merge report without mutating `listens`
   --show-samples <N>       Print N merged pairs for inspection (default: 10)
 ```
@@ -93,7 +94,8 @@ Canonical exported types:
 - `SourceKind` (snake_case string enum)
 - `CanonicalListen`
 - `RawEventSummary`
-- `ImportBatchReport`
+- `ParseWarning`
+- `ImportBatchReport` (includes `warning_count` and bounded `warnings: Vec<ParseWarning>`)
 - `DedupeReport` & `DedupeMatchSample`
 - `ExportConfig` & `ExportReport`
 - `LibraryStats` & `SourceBreakdown`

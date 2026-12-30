@@ -49,7 +49,7 @@ Applied on every connection open:
 
 ### Core Tables
 
-DDL ordering respects `PRAGMA foreign_keys = ON` (`db_meta` → `import_batches` → `raw_events` → `listens` → `listen_sources` → `dedupe_overrides` → `sync_state`). No table uses `AUTOINCREMENT` (SQLite `INTEGER PRIMARY KEY` already auto-assigns rowids without `sqlite_sequence` overhead).
+DDL ordering respects `PRAGMA foreign_keys = ON` (`db_meta` → `import_batches` → `import_warnings` → `raw_events` → `listens` → `listen_sources` → `dedupe_overrides` → `sync_state`). No table uses `AUTOINCREMENT` (SQLite `INTEGER PRIMARY KEY` already auto-assigns rowids without `sqlite_sequence` overhead).
 
 #### `db_meta` (Configuration & Normalization Version)
 ```sql
@@ -72,8 +72,23 @@ CREATE TABLE import_batches (
     events_read     INTEGER NOT NULL DEFAULT 0,
     events_inserted INTEGER NOT NULL DEFAULT 0,
     events_skipped  INTEGER NOT NULL DEFAULT 0,
+    warning_count   INTEGER NOT NULL DEFAULT 0,
     status          TEXT    NOT NULL CHECK (status IN ('running', 'completed', 'failed'))
 );
+```
+
+#### `import_warnings` (Structured Row-Level Parse Warnings)
+Captures non-fatal malformed rows skipped during import (capped at `1,000` stored rows per batch while `import_batches.warning_count` records the exact total). If a non-empty file yields `0` valid events and `> 0` parse warnings, the batch fails outright.
+```sql
+CREATE TABLE import_warnings (
+    id              INTEGER PRIMARY KEY,
+    import_batch_id INTEGER NOT NULL REFERENCES import_batches(id) ON DELETE CASCADE,
+    origin          TEXT    NOT NULL, -- file path or zip entry
+    record_index    INTEGER,          -- 1-based line or JSON array index when known
+    reason          TEXT    NOT NULL
+);
+
+CREATE INDEX idx_import_warnings_batch ON import_warnings(import_batch_id);
 ```
 
 #### `raw_events` (Immutable Source Ledger)
@@ -269,7 +284,7 @@ Partition `raw_events` by `(artist_norm, track_norm)` and sweep in `(started_at_
 
 1. **Candidate Match Conditions** between an incoming event `e` and an open cluster `C`:
    - **Same-source guard**: If `C` already contains an event `x` with `x.source == e.source`, `e` may only join `C` if `|e.started_at_utc - x.started_at_utc| <= same_source_secs` (default `5s`, catches double-scrobble glitches without erasing genuine back-to-back repeats).
-   - **Interval vs. point match** (`match_reason = 'interval_window'`): If one side has `ended_at_utc` (e.g., Spotify) and the other is a point timestamp (`ended_at_utc IS NULL`, e.g., Last.fm/YT Music/ListenBrainz), match if the point falls within `[started_at_utc - grace_secs, ended_at_utc + grace_secs]` (default `grace_secs = 60`). Handles paused tracks and long songs accurately.
+   - **Interval vs. point match** (`match_reason = 'interval_window'`): If one side has `ended_at_utc` (e.g., Spotify) and the other is a point timestamp (`ended_at_utc IS NULL`, e.g., Last.fm/YT Music/ListenBrainz), match if the point falls within `[started_at_utc - grace_secs, ended_at_utc + grace_secs]` (default `grace_secs = 60`). Handles paused tracks and long songs accurately. When a cluster already contains an interval event, subsequent incoming point events are checked against that interval envelope (still enforcing the same-source guard).
    - **Point vs. point (or interval vs. interval) match** (`match_reason = 'exact_window'`): Complete-linkage bound — `max(started_at_utc in C ∪ {e}) - min(started_at_utc in C ∪ {e}) <= window_secs` (default `180`).
 2. **Nearest-Cluster Assignment**: If multiple open clusters qualify, assign `e` to the cluster with minimum `|e.started_at_utc - C.anchor_started_at_utc|`.
 3. **Canonical Row Selection**:
@@ -304,6 +319,7 @@ Partition `raw_events` by `(artist_norm, track_norm)` and sweep in `(started_at_
 
 ### ListenBrainz / Koito JSONL (`--format listenbrainz` / `--format koito`)
 - One JSON object per line (`listened_at`, `track_metadata: { artist_name, track_name, release_name, additional_info: { duration_ms, recording_mbid, release_mbid, artist_mbids } }`), sorted ascending by `listened_at`.
+- When `-o <PATH>` ends with `.zip`, automatically wraps the JSONL output inside a `.zip` archive (`listens.jsonl`); otherwise writes raw `.jsonl`.
 
 ### CSV / JSON (`--format csv` / `--format json`)
 - **CSV**: UTF-8 with header row `started_at_utc,started_at_iso,ms_played,artist,album,track,primary_source,source_count,spotify_uri,recording_mbid`.
