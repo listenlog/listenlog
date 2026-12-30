@@ -49,7 +49,7 @@ Listening history is fragmented across incompatible exports and scrobblers:
 | **Spotify Standard Account Data** | Multi-ZIP / JSON | — | — | `StreamingHistory_music_*.json` (last 1 year, `endTime` + `msPlayed`) |
 | **Aurral** | — | — | Single ZIP | Synthesizes a valid merged Spotify Extended History ZIP (`ms_played >= 30_000` floor for durationless sources) |
 | **YouTube Music (Takeout)** | ZIP / JSON | — | — | `watch-history.json`; filters `header == "YouTube Music"`, strips `"Watched "` & `" - Topic"` |
-| **Last.fm** | CSV / JSON | `user.getRecentTracks` | CSV | Works on Last.fm **free plan** with resumable page/timestamp checkpoints |
+| **Last.fm** | CSV / JSON | `user.getRecentTracks` | CSV | Resumable timestamp checkpoints (API requires API-enabled account; CSV/JSON import works for all accounts) |
 | **ListenBrainz** | JSONL / ZIP | ListenBrainz API | JSONL / ZIP | Standard `listened_at` + `track_metadata` schema |
 | **Koito** | JSONL | ListenBrainz-compat API | JSONL | Shares ListenBrainz client & schema |
 | **Generic CSV / JSON** | — | — | CSV / JSON | Canonical flat export for spreadsheets/DuckDB/analytics |

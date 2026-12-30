@@ -2,7 +2,7 @@
 
 A Rust-based **canonical listening history hub, normalizer, and converter** backed by SQLite (`rusqlite`).
 
-Ingest listening history from multiple Spotify ZIPs (Standard & Extended), YouTube Music (Google Takeout), Last.fm (CSV/JSON or free-plan API), ListenBrainz, and Koito — deduplicate overlaps deterministically while preserving raw provenance — and export a single clean archive for **Aurral**, **ListenBrainz**, **Koito**, or personal analytics.
+Ingest listening history from multiple Spotify ZIPs (Standard & Extended), YouTube Music (Google Takeout), Last.fm (CSV/JSON or API), ListenBrainz, and Koito — deduplicate overlaps deterministically while preserving raw provenance — and export a single clean archive for **Aurral**, **ListenBrainz**, **Koito**, or personal analytics.
 
 > **Status:** Specification & Architecture phase (`v0.1.0` not yet released). See [`PROJECT.md`](./PROJECT.md) and [`docs/ROADMAP.md`](./docs/ROADMAP.md).
 

@@ -27,7 +27,7 @@ Goal: End-to-end multi-ZIP offline import → deterministic deduplication → si
 ## Phase 1b — Remote API Sync & Diagnostics (`v0.2.0`)
 Goal: Pull full & incremental history directly from remote scrobblers, plus CLI query & integrity tooling.
 - **`listenlog-io`**:
-  - Timestamp-bounded resumable Last.fm API client (`user.getRecentTracks`, free-plan compatible, HTTP 200 JSON error retry/backoff)
+  - Timestamp-bounded resumable Last.fm API client (`user.getRecentTracks`, HTTP 200 JSON error retry/backoff)
   - ListenBrainz / Koito API client (dynamic `X-RateLimit-*` handling, `duration`/`mbid_mapping` schema variants)
 - **`listenlog-store-sqlite` & `listenlog-cli`**:
   - `sync_state` checkpointing
