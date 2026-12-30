@@ -7,6 +7,7 @@
 pub mod dedupe;
 pub mod dto;
 pub mod error;
+pub mod exporters;
 pub mod hash;
 pub mod model;
 pub mod normalize;
