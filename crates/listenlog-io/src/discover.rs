@@ -91,7 +91,12 @@ fn parse_zip_file(
     let file = File::open(path)?;
     let mut archive = ZipArchive::new(file)?;
     let mut names: Vec<String> = (0..archive.len())
-        .filter_map(|i| archive.by_index(i).ok().map(|e| e.name().to_string()))
+        .filter_map(|i| {
+            archive
+                .by_index(i)
+                .ok()
+                .and_then(|e| e.name().ok().map(|n| n.into_owned()))
+        })
         .collect();
     names.sort();
 

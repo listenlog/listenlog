@@ -46,7 +46,7 @@ impl SqliteStore {
 
         let mut inserted: u64 = 0;
         {
-            let mut stmt = tx.prepare_cached(
+            let mut stmt = tx.prepare(
                 "INSERT OR IGNORE INTO raw_events (
                     source, source_event_hash, import_batch_id,
                     started_at_utc, ended_at_utc, ms_played, skipped,
@@ -91,7 +91,7 @@ impl SqliteStore {
         }
 
         if !warnings.is_empty() {
-            let mut warn_stmt = tx.prepare_cached(
+            let mut warn_stmt = tx.prepare(
                 "INSERT INTO import_warnings (import_batch_id, origin, record_index, reason)
                  VALUES (?1, ?2, ?3, ?4)",
             )?;

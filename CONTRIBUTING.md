@@ -2,7 +2,7 @@
 
 ## Toolchains
 
-- **Rust**: `stable` (`rustc >= 1.85`, edition `2024`; tested with `rustc 1.100.0`)
+- **Rust**: `stable` (`rustc >= 1.90`, edition `2024`; tested with `rustc 1.100.0`)
 - **Spec & Task Suite**: `chalkline`, `storypole` (`.gaugeblock/`)
 - **Web Console** *(Phase 3)*: Node.js LTS (`>= 22`), `pnpm`, `Vite`, `TypeScript 7.1`
 

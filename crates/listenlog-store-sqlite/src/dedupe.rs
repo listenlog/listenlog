@@ -50,7 +50,7 @@ impl SqliteStore {
                 .transaction_with_behavior(TransactionBehavior::Immediate)?;
 
             if needs_renorm {
-                let mut upd = tx.prepare_cached(
+                let mut upd = tx.prepare(
                     "UPDATE raw_events SET artist_norm = ?1, track_norm = ?2 WHERE id = ?3",
                 )?;
                 for ev in &events {
@@ -68,7 +68,7 @@ impl SqliteStore {
             tx.execute("DELETE FROM listens", [])?;
 
             {
-                let mut ins_listen = tx.prepare_cached(
+                let mut ins_listen = tx.prepare(
                     "INSERT INTO listens (
                         started_at_utc, ms_played, skipped, artist, album, track,
                         artist_norm, track_norm, primary_source, source_count,
@@ -77,7 +77,7 @@ impl SqliteStore {
                         ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15
                     )",
                 )?;
-                let mut ins_src = tx.prepare_cached(
+                let mut ins_src = tx.prepare(
                     "INSERT INTO listen_sources (listen_id, raw_event_id, match_reason, delta_secs)
                      VALUES (?1, ?2, ?3, ?4)",
                 )?;

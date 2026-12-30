@@ -61,26 +61,27 @@ pub struct RawEventSummary {
 #[cfg(all(test, feature = "ts"))]
 mod ts_tests {
     use super::*;
-    use ts_rs::TS;
+    use ts_rs::{Config, TS};
 
     #[test]
     fn export_bindings() {
-        SourceKind::export_all().expect("export SourceKind");
-        MatchReason::export_all().expect("export MatchReason");
-        ExportFormat::export_all().expect("export ExportFormat");
-        DedupeConfig::export_all().expect("export DedupeConfig");
-        ProgressEvent::export_all().expect("export ProgressEvent");
-        CanonicalListen::export_all().expect("export CanonicalListen");
-        RawEventSummary::export_all().expect("export RawEventSummary");
-        ParseWarning::export_all().expect("export ParseWarning");
-        ImportBatchReport::export_all().expect("export ImportBatchReport");
-        DedupeMatchSample::export_all().expect("export DedupeMatchSample");
-        DedupeReport::export_all().expect("export DedupeReport");
-        ExportConfig::export_all().expect("export ExportConfig");
-        ExportReport::export_all().expect("export ExportReport");
-        SourceBreakdown::export_all().expect("export SourceBreakdown");
-        RankedCount::export_all().expect("export RankedCount");
-        LibraryStats::export_all().expect("export LibraryStats");
-        DoctorReport::export_all().expect("export DoctorReport");
+        let cfg = Config::from_env();
+        SourceKind::export_all(&cfg).expect("export SourceKind");
+        MatchReason::export_all(&cfg).expect("export MatchReason");
+        ExportFormat::export_all(&cfg).expect("export ExportFormat");
+        DedupeConfig::export_all(&cfg).expect("export DedupeConfig");
+        ProgressEvent::export_all(&cfg).expect("export ProgressEvent");
+        CanonicalListen::export_all(&cfg).expect("export CanonicalListen");
+        RawEventSummary::export_all(&cfg).expect("export RawEventSummary");
+        ParseWarning::export_all(&cfg).expect("export ParseWarning");
+        ImportBatchReport::export_all(&cfg).expect("export ImportBatchReport");
+        DedupeMatchSample::export_all(&cfg).expect("export DedupeMatchSample");
+        DedupeReport::export_all(&cfg).expect("export DedupeReport");
+        ExportConfig::export_all(&cfg).expect("export ExportConfig");
+        ExportReport::export_all(&cfg).expect("export ExportReport");
+        SourceBreakdown::export_all(&cfg).expect("export SourceBreakdown");
+        RankedCount::export_all(&cfg).expect("export RankedCount");
+        LibraryStats::export_all(&cfg).expect("export LibraryStats");
+        DoctorReport::export_all(&cfg).expect("export DoctorReport");
     }
 }

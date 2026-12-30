@@ -10,7 +10,7 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.90"
 license = "MIT OR Apache-2.0"
 
 [workspace.lints.rust]
@@ -25,25 +25,25 @@ listenlog-core = { path = "crates/listenlog-core" }
 listenlog-store-sqlite = { path = "crates/listenlog-store-sqlite" }
 listenlog-io = { path = "crates/listenlog-io" }
 
-blake3 = "1.8"
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-clap = { version = "4.5", features = ["derive", "env"] }
-csv = "1.3"
-ctrlc = "3.4"
+blake3 = { version = "1.8", default-features = false, features = ["std"] }
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+clap = { version = "4.6", default-features = false, features = ["std", "derive", "env", "help", "usage", "error-context", "suggestions"] }
+csv = "1.4"
+ctrlc = "3.5"
 directories = "6.0"
 dotenvy = "0.15"
-indicatif = "0.17"
-md-5 = "0.10"
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
-rusqlite = { version = "0.34", features = ["bundled"] }
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
-tempfile = "3.19"
-thiserror = "2.0"
-tracing = "0.1"
+indicatif = { version = "0.18", default-features = false }
+md-5 = { version = "0.11", default-features = false }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "query", "rustls"] }
+rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
+serde = { version = "1.0", default-features = false, features = ["std", "derive"] }
+serde_json = { version = "1.0", default-features = false, features = ["std"] }
+tempfile = "3.27"
+thiserror = { version = "2.0", default-features = false, features = ["std"] }
+tracing = { version = "0.1", default-features = false, features = ["std", "attributes"] }
 tracing-appender = "0.2"
-tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
-ts-rs = { version = "10.1", features = ["serde-compat"] }
-unicode-normalization = "0.1"
-walkdir = "2.5"
-zip = { version = "2.4", default-features = false, features = ["deflate"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "env-filter", "ansi"] }
+ts-rs = { version = "12.0", default-features = false, features = ["serde-compat"] }
+unicode-normalization = { version = "0.1", default-features = false, features = ["std"] }
+walkdir = "3.1"
+zip = { version = "9.10", default-features = false, features = ["deflate"] }
