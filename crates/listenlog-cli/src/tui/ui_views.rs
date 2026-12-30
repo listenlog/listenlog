@@ -13,29 +13,8 @@ use crate::tui::ui::{
     AMBER, BG_CHASSIS, CYAN, FG, GREEN, MUTED, format_ms, format_utc_short, panel_block,
 };
 
-pub fn render_merged_tab(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
-    let body = if app.editing_filter || !app.filter_text.is_empty() {
-        let rows = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([Constraint::Length(3), Constraint::Min(5)])
-            .split(area);
-        let cursor = if app.editing_filter { "▌" } else { "" };
-        let filter_p = Paragraph::new(Line::from(vec![
-            Span::styled(
-                " / ",
-                Style::default().fg(CYAN).add_modifier(Modifier::BOLD),
-            ),
-            Span::styled(
-                format!("{}{}", app.filter_text, cursor),
-                Style::default().fg(FG),
-            ),
-        ]))
-        .block(panel_block("SEARCH MERGED PLAYS"));
-        frame.render_widget(filter_p, rows[0]);
-        rows[1]
-    } else {
-        area
-    };
+pub fn render_dedupe_tab(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
+    let body = crate::tui::ui_ranked::render_search_strip(frame, area, app, "SEARCH MERGED PAIRS");
 
     let cols = Layout::default()
         .direction(Direction::Horizontal)
@@ -66,7 +45,7 @@ pub fn render_merged_tab(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     let header = Row::new(["DATE (UTC)", "ARTIST", "TRACK", "MATCH", "N"])
         .style(Style::default().fg(CYAN).add_modifier(Modifier::BOLD));
     let title = format!(
-        "MERGED PLAYS ({} of {})",
+        "DEDUPE MANAGER — MERGED PAIRS ({} of {})",
         fmt_count(app.merged.len() as u64),
         fmt_count(app.total_matching_merged)
     );

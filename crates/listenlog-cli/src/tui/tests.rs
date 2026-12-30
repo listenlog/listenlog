@@ -62,7 +62,8 @@ fn app_state_searches_full_db_and_force_splits_merged_listen() {
 
     app.filter_text.clear();
     app.apply_search(&store).unwrap();
-    app.set_tab(ActiveTab::Merged);
+    app.toggle_dedupe_manager();
+    assert_eq!(app.active_tab, ActiveTab::Dedupe);
     app.force_split_selected(&mut store).unwrap();
     assert_eq!(app.merged.len(), 0);
     assert_eq!(app.listens.len(), 3);

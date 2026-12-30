@@ -6,6 +6,7 @@ mod app;
 mod tests;
 mod ui;
 mod ui_log;
+mod ui_ranked;
 mod ui_views;
 
 use std::io::{self, Stdout};
@@ -126,8 +127,10 @@ fn handle_key(
     match key.code {
         KeyCode::Char('q') | KeyCode::Esc => return Ok(true),
         KeyCode::Char('1') => app.set_tab(ActiveTab::Plays),
-        KeyCode::Char('2') => app.set_tab(ActiveTab::Merged),
-        KeyCode::Char('3') => app.set_tab(ActiveTab::Overview),
+        KeyCode::Char('2') => app.set_tab(ActiveTab::Tracks),
+        KeyCode::Char('3') => app.set_tab(ActiveTab::Artists),
+        KeyCode::Char('4') => app.set_tab(ActiveTab::Overview),
+        KeyCode::Char('d') => app.toggle_dedupe_manager(),
         KeyCode::Tab => app.next_tab(),
         KeyCode::BackTab => app.prev_tab(),
         KeyCode::Down | KeyCode::Char('j') => app.move_selection(1, store)?,
@@ -136,34 +139,41 @@ fn handle_key(
         KeyCode::PageUp => app.move_selection(-20, store)?,
         KeyCode::Home | KeyCode::Char('g') => app.jump_top(store),
         KeyCode::End | KeyCode::Char('G') => app.jump_bottom(store)?,
-        KeyCode::Enter if app.active_tab == ActiveTab::Plays => {
-            app.show_details = !app.show_details;
-            app.refresh_play_details(store);
-        }
-        KeyCode::Char('/')
-            if app.active_tab == ActiveTab::Plays || app.active_tab == ActiveTab::Merged =>
-        {
+        KeyCode::Enter => match app.active_tab {
+            ActiveTab::Plays => {
+                app.show_details = !app.show_details;
+                app.refresh_play_details(store);
+            }
+            ActiveTab::Tracks | ActiveTab::Artists => app.drill_down_to_plays(store)?,
+            _ => {}
+        },
+        KeyCode::Char('/') if app.active_tab != ActiveTab::Overview => {
             app.editing_filter = true;
             app.status_line =
                 "Search entire library by artist, track, or album (Enter to apply, Esc to cancel)"
                     .into();
         }
-        KeyCode::Char('f') if app.active_tab == ActiveTab::Plays => {
+        KeyCode::Char('f')
+            if matches!(
+                app.active_tab,
+                ActiveTab::Plays | ActiveTab::Tracks | ActiveTab::Artists
+            ) =>
+        {
             app.cycle_source_filter(store)?;
         }
         KeyCode::Char('c')
-            if (app.active_tab == ActiveTab::Plays || app.active_tab == ActiveTab::Merged)
+            if app.active_tab != ActiveTab::Overview
                 && (!app.filter_text.is_empty() || app.source_filter.is_some()) =>
         {
             app.filter_text.clear();
             app.source_filter = None;
             app.apply_search(store)?;
         }
-        KeyCode::Char('s') if app.active_tab == ActiveTab::Merged => {
+        KeyCode::Char('s') if app.active_tab == ActiveTab::Dedupe => {
             app.force_split_selected(store)?;
         }
         KeyCode::Char('m')
-            if app.active_tab == ActiveTab::Merged || app.active_tab == ActiveTab::Plays =>
+            if app.active_tab == ActiveTab::Dedupe || app.active_tab == ActiveTab::Plays =>
         {
             app.force_merge_selected(store)?;
         }

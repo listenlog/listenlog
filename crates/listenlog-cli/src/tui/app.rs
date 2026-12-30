@@ -1,38 +1,52 @@
 //! Pure TUI state machine and SQLite store bridge (unit-testable without a TTY).
 
 use listenlog_core::SourceKind;
-use listenlog_core::dto::{CanonicalListen, DedupeOverrideEntry, LibraryStats, ListenProvenance};
+use listenlog_core::dto::{
+    ArtistAggregate, CanonicalListen, DedupeOverrideEntry, LibraryStats, ListenProvenance,
+    TrackAggregate,
+};
 use listenlog_store_sqlite::{ListenQueryFilter, SqliteStore};
 
 use crate::commands::{CliError, fmt_count};
 
-const PLAYS_PAGE_SIZE: usize = 500;
-const MERGED_PAGE_SIZE: usize = 200;
+pub const PLAYS_PAGE_SIZE: usize = 500;
+const RANKED_LIMIT: usize = 500;
+pub const MERGED_PAGE_SIZE: usize = 200;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActiveTab {
     Plays,
-    Merged,
+    Tracks,
+    Artists,
     Overview,
+    /// Secondary/advanced dedupe management view opened with `d`.
+    Dedupe,
 }
 
 impl ActiveTab {
     pub const fn title(self) -> &'static str {
         match self {
             Self::Plays => "Plays",
-            Self::Merged => "Merged",
+            Self::Tracks => "Tracks",
+            Self::Artists => "Artists",
             Self::Overview => "Overview",
+            Self::Dedupe => "Dedupe Manager",
         }
     }
 }
 
 pub struct AppState {
     pub active_tab: ActiveTab,
+    pub previous_tab: ActiveTab,
     pub listens: Vec<CanonicalListen>,
     pub total_matching_plays: u64,
     pub selected_play: usize,
     pub selected_details: Option<ListenProvenance>,
     pub show_details: bool,
+    pub tracks: Vec<TrackAggregate>,
+    pub selected_track: usize,
+    pub artists: Vec<ArtistAggregate>,
+    pub selected_artist: usize,
     pub filter_text: String,
     pub editing_filter: bool,
     pub source_filter: Option<SourceKind>,
@@ -50,11 +64,16 @@ impl AppState {
         let overrides = store.list_dedupe_overrides()?;
         let mut app = Self {
             active_tab: ActiveTab::Plays,
+            previous_tab: ActiveTab::Plays,
             listens: Vec::new(),
             total_matching_plays: 0,
             selected_play: 0,
             selected_details: None,
             show_details: true,
+            tracks: Vec::new(),
+            selected_track: 0,
+            artists: Vec::new(),
+            selected_artist: 0,
             filter_text: String::new(),
             editing_filter: false,
             source_filter: None,
@@ -75,7 +94,7 @@ impl AppState {
         self.apply_search(store)
     }
 
-    fn current_play_filter(&self, offset: usize) -> ListenQueryFilter {
+    pub(crate) fn current_filter(&self, limit: usize, offset: usize) -> ListenQueryFilter {
         let search = Some(self.filter_text.trim())
             .filter(|s| !s.is_empty())
             .map(str::to_string);
@@ -86,32 +105,41 @@ impl AppState {
             source: self.source_filter,
             from_utc: None,
             to_utc: None,
-            limit: PLAYS_PAGE_SIZE,
+            limit,
             offset,
         }
     }
 
     pub fn apply_search(&mut self, store: &SqliteStore) -> Result<(), CliError> {
-        let filter = self.current_play_filter(0);
-        self.total_matching_plays = store.count_listens(&filter)?;
-        self.listens = store.query_listens(&filter)?;
+        let play_filter = self.current_filter(PLAYS_PAGE_SIZE, 0);
+        self.total_matching_plays = store.count_listens(&play_filter)?;
+        self.listens = store.query_listens(&play_filter)?;
         self.selected_play = 0;
         self.refresh_play_details(store);
 
-        let search_ref = filter.search.as_deref();
+        let ranked_filter = self.current_filter(RANKED_LIMIT, 0);
+        self.tracks = store.query_tracks(&ranked_filter)?;
+        self.selected_track = 0;
+        self.artists = store.query_artists(&ranked_filter)?;
+        self.selected_artist = 0;
+
+        let search_ref = play_filter.search.as_deref();
         self.total_matching_merged = store.count_merged_listens(search_ref)?;
         self.merged = store.query_merged_listens_filtered(search_ref, MERGED_PAGE_SIZE, 0)?;
         self.selected_merged = 0;
 
-        self.status_line = match (&filter.search, self.source_filter) {
+        self.status_line = match (&play_filter.search, self.source_filter) {
             (Some(q), Some(src)) => format!(
-                "Search \"{q}\" in {src}: {} matching plays",
-                fmt_count(self.total_matching_plays)
+                "Search \"{q}\" in {src}: {} plays, {} tracks, {} artists",
+                fmt_count(self.total_matching_plays),
+                fmt_count(self.tracks.len() as u64),
+                fmt_count(self.artists.len() as u64)
             ),
             (Some(q), None) => format!(
-                "Search \"{q}\": {} matching plays, {} merged",
+                "Search \"{q}\": {} plays, {} tracks, {} artists",
                 fmt_count(self.total_matching_plays),
-                fmt_count(self.total_matching_merged)
+                fmt_count(self.tracks.len() as u64),
+                fmt_count(self.artists.len() as u64)
             ),
             (None, Some(src)) => format!(
                 "Source filter {src}: {} plays",
@@ -126,80 +154,44 @@ impl AppState {
         Ok(())
     }
 
-    pub fn cycle_source_filter(&mut self, store: &SqliteStore) -> Result<(), CliError> {
-        let available: Vec<SourceKind> = self.stats.sources.iter().map(|s| s.source).collect();
-        self.source_filter = match self.source_filter {
-            None => available.first().copied(),
-            Some(curr) => available
-                .iter()
-                .position(|&s| s == curr)
-                .and_then(|idx| available.get(idx + 1).copied()),
-        };
-        self.apply_search(store)
-    }
-
     pub fn set_tab(&mut self, tab: ActiveTab) {
+        if tab != ActiveTab::Dedupe {
+            self.previous_tab = tab;
+        }
         self.active_tab = tab;
     }
 
+    pub fn toggle_dedupe_manager(&mut self) {
+        if self.active_tab == ActiveTab::Dedupe {
+            self.active_tab = self.previous_tab;
+        } else {
+            self.previous_tab = self.active_tab;
+            self.active_tab = ActiveTab::Dedupe;
+        }
+    }
+
     pub fn next_tab(&mut self) {
-        self.active_tab = match self.active_tab {
-            ActiveTab::Plays => ActiveTab::Merged,
-            ActiveTab::Merged => ActiveTab::Overview,
-            ActiveTab::Overview => ActiveTab::Plays,
+        let next = match self.active_tab {
+            ActiveTab::Plays => ActiveTab::Tracks,
+            ActiveTab::Tracks => ActiveTab::Artists,
+            ActiveTab::Artists => ActiveTab::Overview,
+            ActiveTab::Overview | ActiveTab::Dedupe => ActiveTab::Plays,
         };
+        self.set_tab(next);
     }
 
     pub fn prev_tab(&mut self) {
-        self.active_tab = match self.active_tab {
+        let prev = match self.active_tab {
             ActiveTab::Plays => ActiveTab::Overview,
-            ActiveTab::Merged => ActiveTab::Plays,
-            ActiveTab::Overview => ActiveTab::Merged,
+            ActiveTab::Tracks => ActiveTab::Plays,
+            ActiveTab::Artists => ActiveTab::Tracks,
+            ActiveTab::Overview | ActiveTab::Dedupe => ActiveTab::Artists,
         };
-    }
-
-    pub fn move_selection(&mut self, delta: isize, store: &SqliteStore) -> Result<(), CliError> {
-        match self.active_tab {
-            ActiveTab::Plays if !self.listens.is_empty() => {
-                self.selected_play = clamp_shift(self.selected_play, delta, self.listens.len() - 1);
-                if self.selected_play + 25 >= self.listens.len()
-                    && (self.listens.len() as u64) < self.total_matching_plays
-                {
-                    let next =
-                        store.query_listens(&self.current_play_filter(self.listens.len()))?;
-                    self.listens.extend(next);
-                }
-                self.refresh_play_details(store);
-            }
-            ActiveTab::Merged if !self.merged.is_empty() => {
-                self.selected_merged =
-                    clamp_shift(self.selected_merged, delta, self.merged.len() - 1);
-                if self.selected_merged + 20 >= self.merged.len()
-                    && (self.merged.len() as u64) < self.total_matching_merged
-                {
-                    let q = Some(self.filter_text.trim()).filter(|s| !s.is_empty());
-                    let next = store.query_merged_listens_filtered(
-                        q,
-                        MERGED_PAGE_SIZE,
-                        self.merged.len(),
-                    )?;
-                    self.merged.extend(next);
-                }
-            }
-            _ => {}
-        }
-        Ok(())
+        self.set_tab(prev);
     }
 
     pub fn jump_top(&mut self, store: &SqliteStore) {
-        match self.active_tab {
-            ActiveTab::Plays => {
-                self.selected_play = 0;
-                self.refresh_play_details(store);
-            }
-            ActiveTab::Merged => self.selected_merged = 0,
-            ActiveTab::Overview => {}
-        }
+        let _ = self.move_selection(isize::MIN / 2, store);
     }
 
     pub fn jump_bottom(&mut self, store: &SqliteStore) -> Result<(), CliError> {
@@ -212,10 +204,4 @@ impl AppState {
             .get(self.selected_play)
             .and_then(|l| store.query_listen_provenance(l.id).ok().flatten());
     }
-}
-
-fn clamp_shift(current: usize, delta: isize, max: usize) -> usize {
-    (current as isize)
-        .saturating_add(delta)
-        .clamp(0, max as isize) as usize
 }

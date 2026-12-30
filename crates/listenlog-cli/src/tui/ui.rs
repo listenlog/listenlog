@@ -9,7 +9,7 @@ use ratatui::widgets::{Block, Borders, Paragraph};
 
 use crate::commands::fmt_count;
 use crate::tui::app::{ActiveTab, AppState};
-use crate::tui::{ui_log, ui_views};
+use crate::tui::{ui_log, ui_ranked, ui_views};
 
 pub const BG_CHASSIS: Color = Color::Rgb(12, 14, 17);
 pub const BG_PANEL: Color = Color::Rgb(18, 21, 26);
@@ -40,15 +40,22 @@ pub fn render(frame: &mut Frame<'_>, app: &AppState) {
 
     match app.active_tab {
         ActiveTab::Plays => ui_log::render_plays_tab(frame, chunks[1], app),
-        ActiveTab::Merged => ui_views::render_merged_tab(frame, chunks[1], app),
+        ActiveTab::Tracks => ui_ranked::render_tracks_tab(frame, chunks[1], app),
+        ActiveTab::Artists => ui_ranked::render_artists_tab(frame, chunks[1], app),
         ActiveTab::Overview => ui_views::render_overview_tab(frame, chunks[1], app),
+        ActiveTab::Dedupe => ui_views::render_dedupe_tab(frame, chunks[1], app),
     }
 
     render_footer(frame, chunks[2], app);
 }
 
 fn render_header(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
-    let tabs = [ActiveTab::Plays, ActiveTab::Merged, ActiveTab::Overview];
+    let tabs = [
+        ActiveTab::Plays,
+        ActiveTab::Tracks,
+        ActiveTab::Artists,
+        ActiveTab::Overview,
+    ];
     let mut spans = vec![
         Span::styled(
             " LISTENLOG ",
@@ -73,6 +80,16 @@ fn render_header(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
         ));
     }
 
+    if app.active_tab == ActiveTab::Dedupe {
+        spans.push(Span::styled(
+            " [DEDUPE MANAGER]  ",
+            Style::default()
+                .fg(BG_CHASSIS)
+                .bg(AMBER)
+                .add_modifier(Modifier::BOLD),
+        ));
+    }
+
     spans.push(Span::styled("│ ", Style::default().fg(BORDER)));
     spans.push(Span::styled("Plays ", Style::default().fg(MUTED)));
     spans.push(Span::styled(
@@ -83,10 +100,6 @@ fn render_header(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     spans.push(Span::styled(
         fmt_count(app.stats.raw_events),
         Style::default().fg(FG),
-    ));
-    spans.push(Span::styled(
-        format!("  Merged {:.1}%", app.stats.dedupe_ratio * 100.0),
-        Style::default().fg(AMBER),
     ));
 
     let header = Paragraph::new(Line::from(spans)).block(
@@ -101,12 +114,15 @@ fn render_header(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
 fn render_footer(frame: &mut Frame<'_>, area: Rect, app: &AppState) {
     let keys = match app.active_tab {
         ActiveTab::Plays => {
-            "[↑/↓] Move  [/] Search  [f] Source  [c] Clear  [Enter] Details  [m] Merge+Next  [q] Quit"
+            "[↑/↓] Move  [/] Search  [f] Source  [c] Clear  [Enter] Details  [d] Dedupe  [q] Quit"
         }
-        ActiveTab::Merged => {
-            "[↑/↓] Move  [/] Search  [c] Clear  [s] Split  [m] Keep Merged  [r] Reload  [q] Quit"
+        ActiveTab::Tracks | ActiveTab::Artists => {
+            "[↑/↓] Move  [/] Search  [f] Source  [Enter] View Plays  [d] Dedupe  [q] Quit"
         }
-        ActiveTab::Overview => "[1-3/Tab] Switch Tab  [r] Reload  [q] Quit",
+        ActiveTab::Overview => "[1-4/Tab] Switch Tab  [d] Dedupe  [r] Reload  [q] Quit",
+        ActiveTab::Dedupe => {
+            "[↑/↓] Move  [/] Search  [s] Split  [m] Keep Merged  [d] Back  [q] Quit"
+        }
     };
 
     let line = Line::from(vec![

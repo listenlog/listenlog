@@ -247,6 +247,23 @@ fn push_common_filters(
         sql.push_str(" AND LOWER(l.track) LIKE LOWER(?)");
         bind.push(SqlValue::Text(format!("%{track}%")));
     }
+    if let Some(ref q) = filter.search {
+        let trimmed = q.trim();
+        if !trimmed.is_empty() {
+            let pat = format!("%{trimmed}%");
+            if include_track {
+                sql.push_str(
+                    " AND (LOWER(l.artist) LIKE LOWER(?) OR LOWER(l.track) LIKE LOWER(?) OR LOWER(COALESCE(l.album, '')) LIKE LOWER(?))",
+                );
+                bind.push(SqlValue::Text(pat.clone()));
+                bind.push(SqlValue::Text(pat.clone()));
+                bind.push(SqlValue::Text(pat));
+            } else {
+                sql.push_str(" AND LOWER(l.artist) LIKE LOWER(?)");
+                bind.push(SqlValue::Text(pat));
+            }
+        }
+    }
     if let Some(src) = filter.source {
         sql.push_str(
             " AND EXISTS (
