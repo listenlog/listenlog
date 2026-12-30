@@ -49,9 +49,14 @@ pub fn run_sync(ctx: &RunContext, args: &SyncArgs) -> Result<(), CliError> {
         })
         .unwrap_or_default();
 
+    let default_interval_ms = match args.provider {
+        CliSyncProvider::Lastfm => 400,
+        CliSyncProvider::Listenbrainz | CliSyncProvider::Koito => 0,
+    };
     let options = SyncOptions {
         from_utc,
         full: args.full,
+        min_request_interval_ms: args.request_interval_ms.unwrap_or(default_interval_ms),
         ..SyncOptions::default()
     };
 

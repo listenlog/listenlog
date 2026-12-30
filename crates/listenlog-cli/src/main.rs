@@ -17,6 +17,8 @@ use crate::cli::{Cli, Command};
 use crate::commands::{CliError, RunContext};
 
 fn main() -> ExitCode {
+    let _ = dotenvy::dotenv();
+
     let interrupted = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&interrupted);
     let _ = ctrlc::set_handler(move || {

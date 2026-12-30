@@ -262,6 +262,10 @@ pub struct SyncArgs {
     #[arg(long)]
     pub from: Option<String>,
 
+    /// Minimum delay between API requests in ms (default: 400 for Last.fm, 0 for ListenBrainz/Koito)
+    #[arg(long)]
+    pub request_interval_ms: Option<u64>,
+
     /// Reset cursor and re-scan full history (idempotent via source_event_hash)
     #[arg(long)]
     pub full: bool,

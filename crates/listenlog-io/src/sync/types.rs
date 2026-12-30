@@ -76,7 +76,7 @@ impl Default for SyncOptions {
             full: false,
             max_retries: 5,
             initial_backoff_ms: 1_000,
-            min_request_interval_ms: 200,
+            min_request_interval_ms: 400,
         }
     }
 }

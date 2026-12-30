@@ -71,9 +71,11 @@ listenlog sync <lastfm|listenbrainz|koito> [OPTIONS]
   --token <TOKEN>          ListenBrainz/Koito user token (env: LISTENBRAINZ_TOKEN / KOITO_TOKEN)
   --base-url <URL>         Required for Koito; defaults to https://api.listenbrainz.org for ListenBrainz
   --from <DATE>            Optional lower-bound UTC timestamp / ISO date
+  --request-interval-ms <N> Minimum delay between API requests in ms (default: 400 for Last.fm, 0 for ListenBrainz/Koito)
   --full                   Reset cursor and re-scan full history (idempotent via source_event_hash)
   --no-dedupe              Skip automatic deduplication rebuild after sync
 ```
+*(If a `.env` file is present in the working directory, environment variables such as `LASTFM_API_KEY`, `LISTENBRAINZ_TOKEN`, and `KOITO_TOKEN` are loaded automatically; existing shell environment variables and explicit CLI flags always take precedence.)*
 
 ### `listenlog query` & `listenlog doctor` *(Phase 1b)*
 - `listenlog query [--artist STR] [--track STR] [--source SRC] [--from DATE] [--to DATE] [--limit N]`: Case-insensitive substring filter over canonical listens, ordered `started_at_utc DESC` (default `--limit 50`).
