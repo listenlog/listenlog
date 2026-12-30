@@ -1,0 +1,26 @@
+# gaugeblock suite configuration for the `listenlog` workspace.
+#
+# Tracked configuration. Derived artifacts (`storypole/index.sqlite*`, `miter/*.redb*`,
+# `spool/`, `worktrees/`) are machine-local and ignored.
+
+[storypole]
+ticket_prefix = "LL"
+allowed_repos = ["listenlog"]
+allowed_crates = [
+    "listenlog-core",
+    "listenlog-store-sqlite",
+    "listenlog-io",
+    "listenlog-cli",
+    "listenlog-server",
+]
+claim_ttl_minutes = 60
+
+verification_commands = [
+    ["listenlog", "chalkline docs check -d . && cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace"],
+    ["listenlog-core", "cargo test -p listenlog-core"],
+    ["listenlog-store-sqlite", "cargo test -p listenlog-store-sqlite"],
+    ["listenlog-io", "cargo test -p listenlog-io"],
+    ["listenlog-cli", "cargo test -p listenlog-cli"],
+    ["listenlog-server", "cargo test -p listenlog-server"],
+    ["default", "chalkline docs check -d . && cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace"],
+]

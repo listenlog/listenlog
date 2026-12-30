@@ -1,0 +1,25 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Local databases & test exports (never commit personal listening history!)
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite-shm
+*.sqlite-wal
+/data/
+/exports/
+/fixtures/private/
+*.zip
+
+# Node / Web
+/web/node_modules/
+/web/dist/
+/web/.vite/
+
+# OS / Editor
+.DS_Store
+*.swp
+.env
+.env.local
