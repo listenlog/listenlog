@@ -10,6 +10,7 @@
 *.sqlite-wal
 /data/
 /exports/
+/imports/
 /fixtures/private/
 *.zip
 
@@ -36,6 +37,3 @@
 .gaugeblock/**/*.sqlite-shm
 .gaugeblock/miter/*
 !.gaugeblock/miter/*.toml
-
-# Imports
-imports/
