@@ -85,7 +85,7 @@ export function ExportActivitySection() {
             return (
               <div
                 key={card.jobId}
-                className="p-3 bg-bg border border-accent/60 flex flex-col gap-2 text-xs"
+                className="p-3 bg-bg border border-accent-border flex flex-col gap-2 text-xs"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
@@ -100,7 +100,7 @@ export function ExportActivitySection() {
                     {card.phase === "running" ? (
                       <button
                         type="button"
-                        className="px-2 py-0.5 border border-err text-err hover:bg-err/10 cursor-pointer"
+                        className="px-2 py-0.5 border border-err text-err hover:bg-err-soft cursor-pointer"
                         onClick={() => void cancelExportJob(card.jobId)}
                       >
                         Cancel
@@ -162,8 +162,8 @@ export function ExportActivitySection() {
                   <span
                     className={`px-1.5 py-0.5 border ${
                       art.fresh
-                        ? "border-ok/60 bg-ok/10 text-ok"
-                        : "border-warn/60 bg-warn/10 text-warn"
+                        ? "border-ok-border bg-ok-soft text-ok"
+                        : "border-warn-border bg-warn-soft text-warn"
                     }`}
                   >
                     {art.fresh ? "Ready" : "Outdated"}
@@ -181,7 +181,7 @@ export function ExportActivitySection() {
                   onClick={() =>
                     triggerDirectDownload(exportArtifactDownloadUrl(art.id), art.filename)
                   }
-                  className="px-2.5 py-1 border border-accent text-accent bg-accent/10 hover:bg-accent/20 cursor-pointer font-medium"
+                  className="px-2.5 py-1 border border-accent text-accent bg-accent-soft hover:bg-accent-hover cursor-pointer font-medium"
                 >
                   Download
                 </button>

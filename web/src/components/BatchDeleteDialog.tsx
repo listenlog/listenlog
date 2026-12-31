@@ -28,7 +28,7 @@ export function BatchDeleteDialog({
   return (
     <Dialog.Root open={target !== null} onOpenChange={(open) => !open && !busy && onClose()}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 bg-black/70 z-50" />
+        <Dialog.Backdrop className="fixed inset-0 bg-backdrop z-50" />
         <Dialog.Popup className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md panel border-err p-5 z-50 flex flex-col gap-3.5">
           {target && (
             <>
@@ -78,7 +78,7 @@ export function BatchDeleteDialog({
                   type="button"
                   disabled={busy}
                   onClick={() => void onConfirm({ resetSync })}
-                  className="px-3.5 py-1.5 text-xs font-medium border border-err text-err bg-err/10 hover:bg-err/20 disabled:opacity-50 cursor-pointer"
+                  className="px-3.5 py-1.5 text-xs font-medium border border-err text-err bg-err-soft hover:bg-err-hover disabled:opacity-50 cursor-pointer"
                 >
                   {busy ? "Deleting & Rebuilding..." : "Delete Permanently"}
                 </button>

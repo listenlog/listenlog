@@ -99,7 +99,7 @@ export function LastfmAuthSection({
         />
       </label>
 
-      <div className="border border-border-subtle bg-surface-alt/60 p-3 flex flex-col gap-2">
+      <div className="border border-border-subtle bg-surface-soft p-3 flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-medium text-ink">Last.fm Browser Authorization</span>
           {!pendingToken && (
@@ -107,7 +107,7 @@ export function LastfmAuthSection({
               type="button"
               disabled={busy !== null}
               onClick={handleStartAuth}
-              className="px-2.5 py-1 text-xs font-medium border border-accent text-accent bg-accent/10 hover:bg-accent/20 disabled:opacity-50 cursor-pointer"
+              className="px-2.5 py-1 text-xs font-medium border border-accent text-accent bg-accent-soft hover:bg-accent-hover disabled:opacity-50 cursor-pointer"
             >
               {busy === "start" ? "Starting…" : "Authorize with Last.fm →"}
             </button>
@@ -146,7 +146,7 @@ export function LastfmAuthSection({
                 type="button"
                 disabled={busy !== null}
                 onClick={handleFinishAuth}
-                className="px-3 py-1.5 text-xs font-medium border border-accent text-accent bg-accent/15 hover:bg-accent/25 disabled:opacity-50 cursor-pointer"
+                className="px-3 py-1.5 text-xs font-medium border border-accent text-accent bg-accent-soft hover:bg-accent-hover disabled:opacity-50 cursor-pointer"
               >
                 {busy === "finish" ? "Completing…" : "Complete Authorization"}
               </button>

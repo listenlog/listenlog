@@ -22,7 +22,7 @@ export function SettingsHealth() {
             void doctor.refetch();
             void health.refetch();
           }}
-          className="px-3 py-1.5 text-xs font-medium border border-accent text-accent bg-accent/10 hover:bg-accent/20 disabled:opacity-50 cursor-pointer"
+          className="px-3 py-1.5 text-xs font-medium border border-accent text-accent bg-accent-soft hover:bg-accent-hover disabled:opacity-50 cursor-pointer"
         >
           {doctor.isFetching ? "Checking..." : "Run Health Check"}
         </button>

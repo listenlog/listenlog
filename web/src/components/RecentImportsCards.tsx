@@ -102,7 +102,7 @@ export function RecentImportsCards({
               onClick={() => setFilter(id)}
               className={`px-2.5 py-1 text-xs border cursor-pointer ${idx > 0 ? "-ml-px" : ""} ${
                 filter === id
-                  ? "border-accent bg-accent/15 text-accent z-10 font-medium"
+                  ? "border-accent bg-accent-soft text-accent z-10 font-medium"
                   : "border-border bg-bg text-muted hover:text-ink"
               }`}
             >

@@ -188,7 +188,7 @@ export function History() {
               return (
                 <div
                   key={l.id}
-                  className="grid grid-cols-[160px_1.4fr_1.1fr_1fr_72px_200px] items-center px-3 border-b border-border-subtle text-sm hover:bg-accent/10 cursor-pointer"
+                  className="grid grid-cols-[160px_1.4fr_1.1fr_1fr_72px_200px] items-center px-3 border-b border-border-subtle text-sm hover:bg-accent-soft cursor-pointer"
                   style={{
                     position: "absolute",
                     top: 0,
@@ -212,7 +212,7 @@ export function History() {
                   <span className="flex items-center gap-1.5 min-w-0">
                     <SourceBadge source={l.primary_source} mode="detail" />
                     {l.source_count > 1 && (
-                      <span className="px-1.5 py-0.5 text-xs border border-ok/60 text-ok tabular shrink-0">
+                      <span className="px-1.5 py-0.5 text-xs border border-ok-border text-ok tabular shrink-0">
                         +{l.source_count - 1}
                       </span>
                     )}

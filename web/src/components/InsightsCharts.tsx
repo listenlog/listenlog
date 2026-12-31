@@ -102,7 +102,7 @@ export function DiscoveryChart({ months }: { months: DiscoveryMonth[] }) {
                   idx > 0 ? "-ml-px" : ""
                 } ${
                   mode === m
-                    ? "border-accent bg-accent/15 text-accent z-10"
+                    ? "border-accent bg-accent-soft text-accent z-10"
                     : "border-border bg-bg text-muted hover:text-ink"
                 }`}
               >

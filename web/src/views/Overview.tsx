@@ -198,7 +198,7 @@ export function Overview() {
                 className="relative py-2 px-2 flex items-center gap-2.5 text-left hover:bg-surface-alt cursor-pointer overflow-hidden"
               >
                 <div
-                  className="absolute inset-y-0 left-0 bg-accent/10 pointer-events-none"
+                  className="absolute inset-y-0 left-0 bg-accent-soft pointer-events-none"
                   style={{ width: `${(a.play_count / maxArtistPlays) * 100}%` }}
                 />
                 <span className="tabular text-xs text-muted w-5 shrink-0 relative">
@@ -227,7 +227,7 @@ export function Overview() {
                 className="relative py-2 px-2 flex items-center gap-2.5 text-left hover:bg-surface-alt cursor-pointer overflow-hidden"
               >
                 <div
-                  className="absolute inset-y-0 left-0 bg-accent/10 pointer-events-none"
+                  className="absolute inset-y-0 left-0 bg-accent-soft pointer-events-none"
                   style={{ width: `${(t.play_count / maxTrackPlays) * 100}%` }}
                 />
                 <span className="tabular text-xs text-muted w-5 shrink-0 relative">

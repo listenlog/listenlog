@@ -81,8 +81,8 @@ export function ImportSync() {
           <div
             className={`border border-dashed p-6 text-center cursor-pointer transition-colors flex flex-col items-center gap-2 ${
               dragging
-                ? "border-accent bg-accent/15 text-ink"
-                : "border-border bg-bg hover:border-accent/70 hover:bg-accent/5 text-muted"
+                ? "border-accent bg-accent-soft text-ink"
+                : "border-border bg-bg hover:border-accent-border hover:bg-accent-subtle text-muted"
             }`}
             onClick={() => fileRef.current?.click()}
             onDragOver={(e) => {
@@ -202,7 +202,7 @@ export function ImportSync() {
                       </button>
                       <button
                         type="button"
-                        className="px-2.5 py-1 text-xs font-medium border border-accent text-accent bg-accent/10 hover:bg-accent/20 disabled:opacity-40 cursor-pointer"
+                        className="px-2.5 py-1 text-xs font-medium border border-accent text-accent bg-accent-soft hover:bg-accent-hover disabled:opacity-40 cursor-pointer"
                         disabled={!s.configured || isSyncing}
                         onClick={() => void startRemoteSync(s.source, s.account ?? null, qc)}
                       >

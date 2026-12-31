@@ -26,7 +26,7 @@ export function SettingsAbout() {
               in Rust.
             </p>
           </div>
-          <span className="tabular text-xs px-2.5 py-1 border border-accent/60 bg-accent/10 text-accent">
+          <span className="tabular text-xs px-2.5 py-1 border border-accent-border bg-accent-soft text-accent">
             v0.4.0 · Schema v{health.data?.user_version ?? 5}
           </span>
         </div>

@@ -15,9 +15,23 @@
   --color-ink: var(--ll-ink);
   --color-muted: var(--ll-muted);
   --color-accent: var(--ll-accent);
+  --color-accent-subtle: var(--ll-accent-subtle);
+  --color-accent-soft: var(--ll-accent-soft);
+  --color-accent-hover: var(--ll-accent-hover);
+  --color-accent-border: var(--ll-accent-border);
   --color-ok: var(--ll-ok);
+  --color-ok-soft: var(--ll-ok-soft);
+  --color-ok-hover: var(--ll-ok-hover);
+  --color-ok-border: var(--ll-ok-border);
   --color-warn: var(--ll-warn);
+  --color-warn-soft: var(--ll-warn-soft);
+  --color-warn-hover: var(--ll-warn-hover);
+  --color-warn-border: var(--ll-warn-border);
   --color-err: var(--ll-err);
+  --color-err-soft: var(--ll-err-soft);
+  --color-err-hover: var(--ll-err-hover);
+  --color-surface-soft: var(--ll-surface-soft);
+  --color-backdrop: var(--ll-backdrop);
   --color-src-spotify: var(--ll-src-spotify);
   --color-src-yt: var(--ll-src-yt);
   --color-src-lastfm: var(--ll-src-lastfm);
@@ -35,9 +49,24 @@
   --ll-ink: #f8fafc;
   --ll-muted: #b8c2d1;
   --ll-accent: #56ccf2;
+  --ll-accent-subtle: rgba(86, 204, 242, 0.08);
+  --ll-accent-soft: rgba(86, 204, 242, 0.14);
+  --ll-accent-hover: rgba(86, 204, 242, 0.22);
+  --ll-accent-border: rgba(86, 204, 242, 0.55);
+  --ll-selection: rgba(86, 204, 242, 0.30);
   --ll-ok: #34d399;
+  --ll-ok-soft: rgba(52, 211, 153, 0.12);
+  --ll-ok-hover: rgba(52, 211, 153, 0.22);
+  --ll-ok-border: rgba(52, 211, 153, 0.55);
   --ll-warn: #fbbf24;
+  --ll-warn-soft: rgba(251, 191, 36, 0.12);
+  --ll-warn-hover: rgba(251, 191, 36, 0.22);
+  --ll-warn-border: rgba(251, 191, 36, 0.55);
   --ll-err: #f87171;
+  --ll-err-soft: rgba(248, 113, 113, 0.12);
+  --ll-err-hover: rgba(248, 113, 113, 0.22);
+  --ll-surface-soft: rgba(26, 32, 44, 0.65);
+  --ll-backdrop: rgba(0, 0, 0, 0.65);
   --ll-src-spotify: #34d399;
   --ll-src-yt: #fb7185;
   --ll-src-lastfm: #fb923c;
@@ -57,9 +86,24 @@
   --ll-ink: #090d14;
   --ll-muted: #374151;
   --ll-accent: #0c4a9e;
+  --ll-accent-subtle: rgba(12, 74, 158, 0.06);
+  --ll-accent-soft: rgba(12, 74, 158, 0.11);
+  --ll-accent-hover: rgba(12, 74, 158, 0.18);
+  --ll-accent-border: rgba(12, 74, 158, 0.50);
+  --ll-selection: rgba(12, 74, 158, 0.22);
   --ll-ok: #046c4e;
+  --ll-ok-soft: rgba(4, 108, 78, 0.10);
+  --ll-ok-hover: rgba(4, 108, 78, 0.18);
+  --ll-ok-border: rgba(4, 108, 78, 0.50);
   --ll-warn: #8c4a08;
+  --ll-warn-soft: rgba(140, 74, 8, 0.10);
+  --ll-warn-hover: rgba(140, 74, 8, 0.18);
+  --ll-warn-border: rgba(140, 74, 8, 0.50);
   --ll-err: #b42318;
+  --ll-err-soft: rgba(180, 35, 24, 0.10);
+  --ll-err-hover: rgba(180, 35, 24, 0.18);
+  --ll-surface-soft: rgba(234, 232, 225, 0.65);
+  --ll-backdrop: rgba(9, 13, 20, 0.45);
   --ll-src-spotify: #047857;
   --ll-src-yt: #be123c;
   --ll-src-lastfm: #c2410c;
@@ -91,8 +135,13 @@
   }
 
   ::selection {
-    background-color: color-mix(in srgb, var(--ll-accent) 32%, transparent);
+    background-color: var(--ll-selection);
     color: var(--ll-ink);
+  }
+
+  ::placeholder {
+    color: var(--ll-muted);
+    opacity: 0.7;
   }
 
   :focus-visible {

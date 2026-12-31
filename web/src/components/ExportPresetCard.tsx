@@ -125,7 +125,7 @@ export function ExportPresetCard({
               {preset.ext}
             </span>
           </div>
-          <span className="text-xs px-2 py-0.5 border border-accent/50 bg-accent/10 text-accent shrink-0">
+          <span className="text-xs px-2 py-0.5 border border-accent-border bg-accent-soft text-accent shrink-0">
             {preset.badge}
           </span>
         </div>
@@ -150,7 +150,7 @@ export function ExportPresetCard({
           type="button"
           disabled={busy || preview.data?.listens_count === 0}
           onClick={() => void handleExport()}
-          className="px-3.5 py-1.5 text-xs font-medium border border-accent text-accent bg-accent/10 hover:bg-accent/20 disabled:opacity-50 cursor-pointer tabular"
+          className="px-3.5 py-1.5 text-xs font-medium border border-accent text-accent bg-accent-soft hover:bg-accent-hover disabled:opacity-50 cursor-pointer tabular"
         >
           {busy ? "Starting..." : "Build & Download"}
         </button>

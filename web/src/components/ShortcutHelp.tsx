@@ -22,7 +22,7 @@ export function ShortcutHelp({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 bg-black/65 z-50" />
+        <Dialog.Backdrop className="fixed inset-0 bg-backdrop z-50" />
         <Dialog.Popup className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md panel p-5 z-50 flex flex-col gap-3">
           <div className="flex items-center justify-between border-b border-border-subtle pb-2.5">
             <Dialog.Title className="section-label m-0">Keyboard Shortcuts</Dialog.Title>

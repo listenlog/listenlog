@@ -75,8 +75,8 @@ export function DesktopConnectionCard() {
         <span
           className={`text-xs px-2 py-0.5 border ${
             status.mode === "local"
-              ? "border-ok/60 bg-ok/10 text-ok"
-              : "border-accent/60 bg-accent/10 text-accent"
+              ? "border-ok-border bg-ok-soft text-ok"
+              : "border-accent-border bg-accent-soft text-accent"
           }`}
         >
           {status.mode === "local" ? "Local Library" : "Remote Server"}
@@ -101,7 +101,7 @@ export function DesktopConnectionCard() {
         <button
           type="submit"
           disabled={busy || !remoteInput.trim()}
-          className="px-3 py-1.5 text-xs font-medium border border-accent text-accent bg-accent/10 hover:bg-accent/20 disabled:opacity-50 cursor-pointer"
+          className="px-3 py-1.5 text-xs font-medium border border-accent text-accent bg-accent-soft hover:bg-accent-hover disabled:opacity-50 cursor-pointer"
         >
           Connect to Remote
         </button>

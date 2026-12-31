@@ -88,7 +88,7 @@ export function ExportToastStack() {
               {card.phase === "done" && card.artifactId && card.filename && (
                 <button
                   type="button"
-                  className="px-2 py-0.5 border border-accent text-accent bg-accent/10 hover:bg-accent/20 cursor-pointer"
+                  className="px-2 py-0.5 border border-accent text-accent bg-accent-soft hover:bg-accent-hover cursor-pointer"
                   onClick={() =>
                     triggerDirectDownload(
                       exportArtifactDownloadUrl(card.artifactId!),

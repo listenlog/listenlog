@@ -42,7 +42,7 @@ export function ProvenanceDrawer({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 bg-black/55 z-50" />
+        <Dialog.Backdrop className="fixed inset-0 bg-backdrop z-50" />
         <Dialog.Popup className="fixed right-0 top-0 bottom-0 w-full max-w-lg bg-surface border-l border-border p-5 overflow-auto flex flex-col gap-4 z-50">
           <div className="flex justify-between items-center border-b border-border-subtle pb-3">
             <Dialog.Title className="section-label m-0">Play Provenance #{selectedId}</Dialog.Title>
@@ -93,7 +93,7 @@ export function ProvenanceDrawer({
                           {canSplit && (
                             <button
                               type="button"
-                              className="px-2 py-0.5 text-xs border border-warn text-warn hover:bg-warn/10 cursor-pointer"
+                              className="px-2 py-0.5 text-xs border border-warn text-warn hover:bg-warn-soft cursor-pointer"
                               onClick={() => void handleSplit(primaryRaw.id, s.id)}
                             >
                               Split

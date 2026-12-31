@@ -91,11 +91,21 @@ for (const theme of themes) {
   }
 }
 
+if (css.includes("color-mix(")) {
+  failures.push(`${CSS_PATH}: uses color-mix(), which breaks on macOS 12 WKWebView; use explicit rgba() vars`);
+}
+
 for (const file of walkFiles(SRC_DIR)) {
   const text = readFileSync(file, "utf8");
   const tiny = text.match(/text-\[(?:[0-9]|10|11)px\]/g);
   if (tiny) {
     failures.push(`${file}: contains sub-12px font size (${[...new Set(tiny)].join(", ")})`);
+  }
+  const colorMixOpacity = text.match(/\b(?:bg|border|text|ring|fill|stroke)-[a-z-]+(?:-[a-z]+)*\/[0-9]+\b/g);
+  if (colorMixOpacity) {
+    failures.push(
+      `${file}: contains Tailwind /opacity color utility (${[...new Set(colorMixOpacity)].join(", ")}) which compiles to color-mix() and breaks on macOS 12 WKWebView; use semantic -soft/-hover/-border/-subtle/-backdrop tokens`,
+    );
   }
 }
 

@@ -83,12 +83,12 @@ export function ImportGroupCard({
           <span
             className={`px-2 py-0.5 text-xs border ${
               !g.enabled
-                ? "border-warn text-warn bg-warn/10"
+                ? "border-warn text-warn bg-warn-soft"
                 : g.hasRunning
-                  ? "border-accent text-accent bg-accent/10"
+                  ? "border-accent text-accent bg-accent-soft"
                   : g.hasFailed
-                    ? "border-err text-err bg-err/10"
-                    : "border-ok/60 text-ok bg-ok/10"
+                    ? "border-err text-err bg-err-soft"
+                    : "border-ok-border text-ok bg-ok-soft"
             }`}
           >
             {!g.enabled ? "Disabled" : g.hasRunning ? "Syncing" : g.hasFailed ? "Issues" : "Active"}
@@ -117,7 +117,7 @@ export function ImportGroupCard({
               onClick={onExportService}
               className={`px-2.5 py-1 text-xs border cursor-pointer tabular ${
                 hasFreshExport
-                  ? "border-ok/60 bg-ok/10 text-ok hover:bg-ok/20"
+                  ? "border-ok-border bg-ok-soft text-ok hover:bg-ok-hover"
                   : "border-border bg-surface-alt hover:border-accent hover:text-accent text-ink"
               }`}
             >
@@ -137,7 +137,7 @@ export function ImportGroupCard({
                 className={`px-2.5 py-1 text-xs border cursor-pointer disabled:opacity-50 ${
                   g.enabled
                     ? "border-border bg-surface-alt text-muted hover:text-warn hover:border-warn"
-                    : "border-ok/60 bg-ok/10 text-ok hover:bg-ok/20"
+                    : "border-ok-border bg-ok-soft text-ok hover:bg-ok-hover"
                 }`}
               >
                 {isMutatingThis ? "Rebuilding..." : g.enabled ? "Disable" : "Enable"}
@@ -155,7 +155,7 @@ export function ImportGroupCard({
         </div>
       </div>
 
-      <div className="px-3.5 py-2 border-t border-border-subtle bg-surface/50 flex items-center justify-between gap-3 flex-wrap text-xs tabular text-muted">
+      <div className="px-3.5 py-2 border-t border-border-subtle bg-surface-soft flex items-center justify-between gap-3 flex-wrap text-xs tabular text-muted">
         <div className="flex items-center gap-3 flex-wrap">
           <span>
             <strong className="text-ink font-medium">+{fmtNum(g.totalInserted)}</strong> inserted

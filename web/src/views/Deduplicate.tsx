@@ -115,7 +115,7 @@ export function Deduplicate() {
           <div className="flex-1" />
           <button
             type="button"
-            className="px-3.5 py-1.5 text-xs font-medium border border-accent text-accent bg-accent/10 hover:bg-accent/20 disabled:opacity-40 cursor-pointer"
+            className="px-3.5 py-1.5 text-xs font-medium border border-accent text-accent bg-accent-soft hover:bg-accent-hover disabled:opacity-40 cursor-pointer"
             disabled={busy}
             onClick={() => void run(false)}
           >
@@ -123,7 +123,7 @@ export function Deduplicate() {
           </button>
           <button
             type="button"
-            className="px-3.5 py-1.5 text-xs font-medium border border-warn text-warn bg-warn/10 hover:bg-warn/20 disabled:opacity-40 cursor-pointer"
+            className="px-3.5 py-1.5 text-xs font-medium border border-warn text-warn bg-warn-soft hover:bg-warn-hover disabled:opacity-40 cursor-pointer"
             disabled={busy}
             onClick={() => void run(true)}
           >
@@ -152,8 +152,8 @@ export function Deduplicate() {
                   deltaListens === 0
                     ? "border-border text-muted"
                     : deltaListens < 0
-                      ? "border-ok text-ok bg-ok/10"
-                      : "border-warn text-warn bg-warn/10"
+                      ? "border-ok text-ok bg-ok-soft"
+                      : "border-warn text-warn bg-warn-soft"
                 }`}
               >
                 {deltaListens === 0
@@ -200,7 +200,7 @@ export function Deduplicate() {
                     {s.primary_raw_id > 0 && s.merged_raw_id > 0 && (
                       <button
                         type="button"
-                        className="px-2.5 py-1 text-xs border border-warn text-warn hover:bg-warn/10 cursor-pointer shrink-0"
+                        className="px-2.5 py-1 text-xs border border-warn text-warn hover:bg-warn-soft cursor-pointer shrink-0"
                         onClick={() => void handleQuickSplit(s.primary_raw_id, s.merged_raw_id)}
                       >
                         Keep Separate

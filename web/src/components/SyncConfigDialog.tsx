@@ -63,7 +63,7 @@ export function SyncConfigDialog({
   return (
     <Dialog.Root open={target !== null} onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 bg-black/65 z-50" />
+        <Dialog.Backdrop className="fixed inset-0 bg-backdrop z-50" />
         <Dialog.Popup className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md panel p-5 z-50">
           {target && (
             <form className="flex flex-col gap-3" onSubmit={handleSave}>
@@ -128,7 +128,7 @@ export function SyncConfigDialog({
                 </Dialog.Close>
                 <button
                   type="submit"
-                  className="px-3.5 py-1.5 text-xs font-medium border border-accent text-accent bg-accent/10 hover:bg-accent/20 cursor-pointer"
+                  className="px-3.5 py-1.5 text-xs font-medium border border-accent text-accent bg-accent-soft hover:bg-accent-hover cursor-pointer"
                 >
                   Save Credentials
                 </button>

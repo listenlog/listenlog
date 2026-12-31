@@ -116,7 +116,7 @@ export function ImportFileCards({
                   <button
                     type="button"
                     aria-label={`Stop ${card.name}`}
-                    className="px-2 py-0.5 text-xs border border-err text-err hover:bg-err/10 cursor-pointer"
+                    className="px-2 py-0.5 text-xs border border-err text-err hover:bg-err-soft cursor-pointer"
                     onClick={() => onCancel(card.jobId!, key)}
                   >
                     Stop
@@ -181,7 +181,7 @@ export function ImportFileCards({
       })}
 
       {dedupeStatus && (
-        <div className="p-2.5 bg-bg border border-accent/60 text-sm flex items-center justify-between">
+        <div className="p-2.5 bg-bg border border-accent-border text-sm flex items-center justify-between">
           <span>{dedupeStatus}</span>
           <span className="tabular text-xs text-accent uppercase">Deduplicating</span>
         </div>

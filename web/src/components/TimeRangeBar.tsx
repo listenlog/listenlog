@@ -43,7 +43,7 @@ export function TimeRangeBar({
               onClick={() => onChange(p.id)}
               className={`${btnBase} ${idx > 0 ? "-ml-px" : ""} ${
                 active
-                  ? "border-accent bg-accent/15 text-accent z-10 font-medium"
+                  ? "border-accent bg-accent-soft text-accent z-10 font-medium"
                   : "border-border bg-surface text-muted hover:text-ink"
               }`}
             >
@@ -65,7 +65,7 @@ export function TimeRangeBar({
                 onClick={() => onChange(id)}
                 className={`${btnBase} ${
                   active
-                    ? "border-accent bg-accent/15 text-accent font-medium"
+                    ? "border-accent bg-accent-soft text-accent font-medium"
                     : "border-border bg-surface text-muted hover:text-ink"
                 }`}
               >

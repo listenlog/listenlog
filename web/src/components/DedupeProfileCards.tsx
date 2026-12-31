@@ -95,8 +95,8 @@ export function DedupeProfileCards({
               onClick={() => onChange(p.values)}
               className={`p-3.5 text-left border transition-colors cursor-pointer flex flex-col gap-1.5 ${
                 active
-                  ? "border-accent bg-accent/10"
-                  : "border-border bg-bg hover:border-accent/60"
+                  ? "border-accent bg-accent-soft"
+                  : "border-border bg-bg hover:border-accent-border"
               }`}
             >
               <div className="flex items-center justify-between gap-2">
@@ -104,7 +104,7 @@ export function DedupeProfileCards({
                 <span
                   className={`text-xs px-2 py-0.5 border ${
                     active
-                      ? "border-accent text-accent bg-accent/10"
+                      ? "border-accent text-accent bg-accent-soft"
                       : "border-border bg-surface-alt text-muted"
                   }`}
                 >

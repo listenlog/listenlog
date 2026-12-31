@@ -55,7 +55,7 @@ export function ManualOverridesPanel() {
                 <td className="py-2 px-2 text-right">
                   <button
                     type="button"
-                    className="px-2 py-0.5 text-xs border border-err text-err hover:bg-err/10 cursor-pointer"
+                    className="px-2 py-0.5 text-xs border border-err text-err hover:bg-err-soft cursor-pointer"
                     onClick={async () => {
                       await api.deleteOverride(o.raw_event_id_a, o.raw_event_id_b);
                       await qc.invalidateQueries({ queryKey: ["overrides"] });

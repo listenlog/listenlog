@@ -97,10 +97,11 @@ export function Shell() {
     }
   }
 
-  const navBase =
-    "px-3 py-1.5 text-sm font-medium border-b-2 border-transparent text-muted hover:text-ink hover:bg-surface-alt transition-colors";
+  const navLayout = "px-3 py-1.5 text-sm border-b-2 h-full inline-flex items-center whitespace-nowrap transition-colors";
+  const navInactive =
+    "font-medium border-transparent text-muted hover:text-ink hover:bg-surface-alt";
   const navActive =
-    "px-3 py-1.5 text-sm font-semibold border-b-2 border-accent text-accent bg-accent/12";
+    "font-semibold border-accent text-accent bg-accent-soft";
 
   return (
     <div className="flex flex-col h-full bg-bg text-ink">
@@ -125,10 +126,9 @@ export function Shell() {
             <Link
               key={item.to}
               to={item.to}
-              className={`${navBase} h-full inline-flex items-center whitespace-nowrap`}
-              activeProps={{
-                className: `${navActive} h-full inline-flex items-center whitespace-nowrap`,
-              }}
+              className={navLayout}
+              inactiveProps={{ className: navInactive }}
+              activeProps={{ className: navActive }}
             >
               {item.label}
             </Link>
@@ -138,7 +138,7 @@ export function Shell() {
         <div className="flex-1" />
 
         {nowPlaying && (
-          <div className="hidden xl:flex items-center gap-2 px-2.5 py-1 border border-warn/60 bg-warn/10 text-xs">
+          <div className="hidden xl:flex items-center gap-2 px-2.5 py-1 border border-warn-border bg-warn-soft text-xs">
             <span className="w-2 h-2 rounded-full bg-warn animate-pulse shrink-0" />
             <span className="font-semibold uppercase tracking-wide text-warn">Playing</span>
             <span className="truncate max-w-52 text-ink">
@@ -180,10 +180,13 @@ export function Shell() {
             to="/settings"
             aria-label="Settings"
             title="Settings (6)"
-            className="inline-flex items-center justify-center p-1.5 border border-border bg-surface-alt text-muted hover:text-ink hover:border-accent transition-colors"
-            activeProps={{
+            className="inline-flex items-center justify-center p-1.5 border transition-colors"
+            inactiveProps={{
               className:
-                "inline-flex items-center justify-center p-1.5 border border-accent bg-accent/15 text-accent",
+                "border-border bg-surface-alt text-muted hover:text-ink hover:border-accent",
+            }}
+            activeProps={{
+              className: "border-accent bg-accent-soft text-accent",
             }}
           >
             <svg
@@ -223,7 +226,7 @@ export function Shell() {
 
       <Dialog.Root open={authOpen} onOpenChange={setAuthOpen}>
         <Dialog.Portal>
-          <Dialog.Backdrop className="fixed inset-0 bg-black/70 z-50" />
+          <Dialog.Backdrop className="fixed inset-0 bg-backdrop z-50" />
           <Dialog.Popup className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md panel border-accent p-5 z-50">
             <form className="flex flex-col gap-3" onSubmit={handleSignIn}>
               <div className="flex items-center justify-between">
@@ -250,7 +253,7 @@ export function Shell() {
               <div className="flex justify-end">
                 <button
                   type="submit"
-                  className="px-4 py-2 text-sm font-medium border border-accent text-accent bg-accent/10 hover:bg-accent/20 cursor-pointer"
+                  className="px-4 py-2 text-sm font-medium border border-accent text-accent bg-accent-soft hover:bg-accent-hover cursor-pointer"
                 >
                   Sign In
                 </button>

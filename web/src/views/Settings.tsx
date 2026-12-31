@@ -39,7 +39,7 @@ export function Settings({ defaultSection = "general" }: { defaultSection?: Sett
               onClick={() => selectSection(s.id)}
               className={`px-3 py-2 text-left border transition-colors cursor-pointer shrink-0 ${
                 isActive
-                  ? "border-accent bg-accent/15 text-ink"
+                  ? "border-accent bg-accent-soft text-ink"
                   : "border-transparent text-muted hover:text-ink hover:bg-surface-alt"
               }`}
             >
