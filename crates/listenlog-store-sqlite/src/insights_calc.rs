@@ -46,10 +46,8 @@ pub(crate) fn build_calendar_and_streaks(
     }
 
     let current_days = run;
-    let cutoff = by_day.keys().next_back().map(|&last| last - 364);
     let daily_calendar = by_day
         .iter()
-        .filter(|&(&d, _)| cutoff.is_none_or(|c| d >= c))
         .map(|(&d, &(count, ms_played))| DailyActivity {
             date: format_day(d),
             count,

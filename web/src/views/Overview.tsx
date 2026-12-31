@@ -108,40 +108,20 @@ export function Overview() {
         </span>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        <div className="p-3.5 panel">
-          <div className="section-label">Unique Listens</div>
-          <div className="tabular text-2xl font-semibold mt-1">{fmtNum(data.canonical_listens)}</div>
-          <div className="tabular text-xs text-muted mt-0.5">{fmtNum(data.raw_events)} raw events</div>
-        </div>
-        <div className="p-3.5 panel">
-          <div className="section-label">Listening Time</div>
-          <div className="tabular text-2xl font-semibold mt-1">
-            {fmtDurationHours(data.total_ms_played)}
+      <div className="panel grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-border-subtle">
+        {[
+          { label: "Unique Listens", value: fmtNum(data.canonical_listens), sub: `${fmtNum(data.raw_events)} raw events` },
+          { label: "Listening Time", value: fmtDurationHours(data.total_ms_played), sub: `${daysTotal.toFixed(1)} full days` },
+          { label: "Unique Artists", value: fmtNum(data.unique_artists), sub: `${fmtNum(data.unique_tracks)} unique tracks` },
+          { label: "Duplicates Merged", value: `${(data.dedupe_ratio * 100).toFixed(1)}%`, sub: `${fmtNum(mergedCount)} overlaps` },
+          { label: "Active Sources", value: String(rolledSources.length), sub: `${data.sources.length} raw streams` },
+        ].map((kpi) => (
+          <div key={kpi.label} className="px-3.5 py-2.5">
+            <div className="section-label">{kpi.label}</div>
+            <div className="tabular text-xl font-semibold mt-0.5 leading-tight">{kpi.value}</div>
+            <div className="tabular text-xs text-muted">{kpi.sub}</div>
           </div>
-          <div className="tabular text-xs text-muted mt-0.5">{daysTotal.toFixed(1)} full days</div>
-        </div>
-        <div className="p-3.5 panel">
-          <div className="section-label">Unique Artists</div>
-          <div className="tabular text-2xl font-semibold mt-1">{fmtNum(data.unique_artists)}</div>
-          <div className="tabular text-xs text-muted mt-0.5">
-            {fmtNum(data.unique_tracks)} unique tracks
-          </div>
-        </div>
-        <div className="p-3.5 panel">
-          <div className="section-label">Duplicates Merged</div>
-          <div className="tabular text-2xl font-semibold mt-1">
-            {(data.dedupe_ratio * 100).toFixed(1)}%
-          </div>
-          <div className="tabular text-xs text-muted mt-0.5">{fmtNum(mergedCount)} overlaps</div>
-        </div>
-        <div className="p-3.5 panel">
-          <div className="section-label">Active Sources</div>
-          <div className="tabular text-2xl font-semibold mt-1">{rolledSources.length}</div>
-          <div className="tabular text-xs text-muted mt-0.5">
-            {data.sources.length} raw streams
-          </div>
-        </div>
+        ))}
       </div>
 
       <section className="p-4 panel">
@@ -163,7 +143,7 @@ export function Overview() {
                   key={s.key}
                   type="button"
                   onClick={() => openHistory({ source: s.iconSource })}
-                  className="py-2.5 px-1.5 flex flex-col gap-1.5 text-left hover:bg-surface-alt cursor-pointer transition-colors"
+                  className="py-2 px-1.5 flex flex-col gap-1 text-left hover:bg-surface-alt cursor-pointer transition-colors"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <SourceBadge source={s.iconSource} mode="overview" />
@@ -195,7 +175,7 @@ export function Overview() {
                 key={a.label}
                 type="button"
                 onClick={() => openHistory({ q: a.label })}
-                className="relative py-2 px-2 flex items-center gap-2.5 text-left hover:bg-surface-alt cursor-pointer overflow-hidden"
+                className="relative py-1.5 px-2 flex items-center gap-2.5 text-left hover:bg-surface-alt cursor-pointer overflow-hidden"
               >
                 <div
                   className="absolute inset-y-0 left-0 bg-accent-soft pointer-events-none"
@@ -224,7 +204,7 @@ export function Overview() {
                 key={`${t.label}-${t.secondary ?? ""}`}
                 type="button"
                 onClick={() => openHistory({ q: t.label })}
-                className="relative py-2 px-2 flex items-center gap-2.5 text-left hover:bg-surface-alt cursor-pointer overflow-hidden"
+                className="relative py-1.5 px-2 flex items-center gap-2.5 text-left hover:bg-surface-alt cursor-pointer overflow-hidden"
               >
                 <div
                   className="absolute inset-y-0 left-0 bg-accent-soft pointer-events-none"

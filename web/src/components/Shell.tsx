@@ -105,7 +105,7 @@ export function Shell() {
 
   return (
     <div className="flex flex-col h-full bg-bg text-ink">
-      <header className="flex items-center gap-4 px-4 h-12 bg-surface border-b border-border shrink-0">
+      <header className="flex items-center gap-4 px-4 h-12 bg-surface border-b border-border shrink-0 select-none">
         <Link to="/" className="flex items-center gap-2 text-ink no-underline shrink-0">
           <svg
             viewBox="0 0 24 24"
@@ -217,7 +217,7 @@ export function Shell() {
         </div>
       </header>
 
-      <main className="flex-1 min-h-0 overflow-auto p-4 flex flex-col gap-4">
+      <main className="flex-1 min-h-0 overflow-auto p-3.5 flex flex-col gap-3">
         <Outlet />
       </main>
 

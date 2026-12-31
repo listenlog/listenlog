@@ -78,45 +78,47 @@ export function Insights() {
         </span>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        <div className="p-3.5 panel">
+      <div className="panel grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-border-subtle">
+        <div className="px-3.5 py-2.5">
           <div className="section-label">Longest Streak</div>
-          <div className="tabular text-2xl font-semibold mt-1">{fmtNum(streaks.longest_days)}d</div>
-          <div className="tabular text-xs text-muted mt-0.5">
-            {fmtNum(streaks.active_days)} active days · {streaks.avg_per_active_day.toFixed(1)}/day
+          <div className="tabular text-xl font-semibold mt-0.5 leading-tight">
+            {fmtNum(streaks.longest_days)}d
+          </div>
+          <div className="tabular text-xs text-muted">
+            {fmtNum(streaks.active_days)} active · {streaks.avg_per_active_day.toFixed(1)}/d
           </div>
         </div>
-        <div className="p-3.5 panel">
+        <div className="px-3.5 py-2.5">
           <div className="section-label">Peak Single Day</div>
-          <div className="tabular text-2xl font-semibold mt-1">
+          <div className="tabular text-xl font-semibold mt-0.5 leading-tight">
             {fmtNum(streaks.peak_day_count)}
           </div>
-          <div className="tabular text-xs text-muted mt-0.5">{streaks.peak_day ?? "—"}</div>
+          <div className="tabular text-xs text-muted">{streaks.peak_day ?? "—"}</div>
         </div>
-        <div className="p-3.5 panel">
+        <div className="px-3.5 py-2.5">
           <div className="section-label">Listening Sessions</div>
-          <div className="tabular text-2xl font-semibold mt-1">
+          <div className="tabular text-xl font-semibold mt-0.5 leading-tight">
             {fmtNum(sessions.session_count)}
           </div>
-          <div className="tabular text-xs text-muted mt-0.5">
+          <div className="tabular text-xs text-muted">
             avg {sessions.avg_session_mins.toFixed(0)}m ({sessions.avg_listens_per_session.toFixed(1)} plays)
           </div>
         </div>
-        <div className="p-3.5 panel">
+        <div className="px-3.5 py-2.5">
           <div className="section-label">Longest Session</div>
-          <div className="tabular text-2xl font-semibold mt-1">
+          <div className="tabular text-xl font-semibold mt-0.5 leading-tight">
             {(sessions.longest_session_mins / 60).toFixed(1)}h
           </div>
-          <div className="tabular text-xs text-muted mt-0.5">
+          <div className="tabular text-xs text-muted">
             {fmtNum(sessions.longest_session_listens)} consecutive plays
           </div>
         </div>
-        <div className="p-3.5 panel">
+        <div className="px-3.5 py-2.5">
           <div className="section-label">Skip Rate</div>
-          <div className="tabular text-2xl font-semibold mt-1">
+          <div className="tabular text-xl font-semibold mt-0.5 leading-tight">
             {sessions.skip_rate !== null ? `${(sessions.skip_rate * 100).toFixed(1)}%` : "—"}
           </div>
-          <div className="tabular text-xs text-muted mt-0.5">
+          <div className="tabular text-xs text-muted">
             {sessions.known_skip_total > 0
               ? `${fmtNum(sessions.skipped_count)} / ${fmtNum(sessions.known_skip_total)} flagged`
               : "No skip telemetry"}
@@ -131,6 +133,7 @@ export function Insights() {
       <section className="p-4 panel">
         <CalendarHeatmap
           days={data.daily_calendar}
+          defaultYear={preset.startsWith("year:") ? Number(preset.slice(5)) : null}
           onSelectDay={(date) => void navigate({ to: "/history", search: { from: date, to: date } })}
         />
       </section>

@@ -107,6 +107,9 @@ for (const file of walkFiles(SRC_DIR)) {
       `${file}: contains Tailwind /opacity color utility (${[...new Set(colorMixOpacity)].join(", ")}) which compiles to color-mix() and breaks on macOS 12 WKWebView; use semantic -soft/-hover/-border/-subtle/-backdrop tokens`,
     );
   }
+  if (text.includes("color-mix(")) {
+    failures.push(`${file}: contains inline color-mix(), which breaks on macOS 12 WKWebView; use explicit CSS vars`);
+  }
 }
 
 if (failures.length > 0) {

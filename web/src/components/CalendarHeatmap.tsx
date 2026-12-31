@@ -1,40 +1,108 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { fmtDurationHours, fmtNum } from "../api/client";
 import type { DailyActivity } from "../generated/DailyActivity";
 
+const CAL_STEPS = [
+  "var(--ll-cal-0)",
+  "var(--ll-cal-1)",
+  "var(--ll-cal-2)",
+  "var(--ll-cal-3)",
+  "var(--ll-cal-4)",
+] as const;
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DOW_LABELS = ["Mon", "", "Wed", "", "Fri", "", ""];
+
+function calLevel(count: number, max: number): number {
+  if (count <= 0 || max <= 0) return 0;
+  const ratio = count / max;
+  if (ratio <= 0.25) return 1;
+  if (ratio <= 0.5) return 2;
+  if (ratio <= 0.75) return 3;
+  return 4;
+}
+
 export function CalendarHeatmap({
   days,
+  defaultYear,
   onSelectDay,
 }: {
   days: DailyActivity[];
+  defaultYear?: number | null;
   onSelectDay?: (date: string) => void;
 }) {
   const [hovered, setHovered] = useState<DailyActivity | null>(null);
 
-  const { weeks, maxCount } = useMemo(() => {
-    if (days.length === 0) return { weeks: [] as Array<Array<DailyActivity | null>>, maxCount: 1 };
-    const map = new Map<string, DailyActivity>();
-    let max = 1;
+  const years = useMemo(() => {
+    const set = new Set<number>();
     for (const d of days) {
-      map.set(d.date, d);
-      if (d.count > max) max = d.count;
+      const y = Number(d.date.slice(0, 4));
+      if (Number.isFinite(y)) set.add(y);
+    }
+    return Array.from(set).sort((a, b) => b - a);
+  }, [days]);
+
+  const [selectedYear, setSelectedYear] = useState<"365d" | number>(() =>
+    defaultYear ?? "365d",
+  );
+
+  useEffect(() => {
+    if (defaultYear !== undefined && defaultYear !== null) {
+      setSelectedYear(defaultYear);
+    } else if (selectedYear !== "365d" && !years.includes(selectedYear)) {
+      setSelectedYear("365d");
+    }
+  }, [defaultYear, years]);
+
+  const { weeks, monthLabels, maxCount, totalInWindow } = useMemo(() => {
+    if (days.length === 0) {
+      return {
+        weeks: [] as Array<Array<DailyActivity | null>>,
+        monthLabels: [] as Array<{ col: number; label: string }>,
+        maxCount: 1,
+        totalInWindow: 0,
+      };
     }
 
-    const lastDate = new Date(`${days[days.length - 1]!.date}T00:00:00Z`);
-    const end = new Date(lastDate);
-    const start = new Date(end.getTime() - 364 * 86_400_000);
-    // Align start backward to Monday (0 = Mon .. 6 = Sun).
+    const map = new Map<string, DailyActivity>();
+    for (const d of days) map.set(d.date, d);
+
+    let start: Date;
+    let end: Date;
+    if (selectedYear === "365d") {
+      end = new Date(`${days[days.length - 1]!.date}T00:00:00Z`);
+      start = new Date(end.getTime() - 364 * 86_400_000);
+    } else {
+      start = new Date(Date.UTC(selectedYear, 0, 1));
+      end = new Date(Date.UTC(selectedYear, 11, 31));
+    }
+
+    const startBound = new Date(start);
     const startDow = (start.getUTCDay() + 6) % 7;
     start.setUTCDate(start.getUTCDate() - startDow);
 
     const cols: Array<Array<DailyActivity | null>> = [];
+    const labels: Array<{ col: number; label: string }> = [];
+    let lastMonth = -1;
+    let max = 1;
+    let total = 0;
+
     const cur = new Date(start);
     while (cur <= end) {
+      const colIdx = cols.length;
       const col: Array<DailyActivity | null> = [];
       for (let i = 0; i < 7; i++) {
-        const iso = cur.toISOString().slice(0, 10);
-        if (cur <= end) {
-          col.push(map.get(iso) ?? { date: iso, count: 0, ms_played: 0 });
+        if (cur >= startBound && cur <= end) {
+          const iso = cur.toISOString().slice(0, 10);
+          const entry = map.get(iso) ?? { date: iso, count: 0, ms_played: 0 };
+          if (entry.count > max) max = entry.count;
+          total += entry.count;
+          const m = cur.getUTCMonth();
+          if (i === 0 && m !== lastMonth) {
+            labels.push({ col: colIdx, label: MONTHS[m]! });
+            lastMonth = m;
+          }
+          col.push(entry);
         } else {
           col.push(null);
         }
@@ -42,53 +110,132 @@ export function CalendarHeatmap({
       }
       cols.push(col);
     }
-    return { weeks: cols, maxCount: max };
-  }, [days]);
+    return { weeks: cols, monthLabels: labels, maxCount: max, totalInWindow: total };
+  }, [days, selectedYear]);
 
   if (weeks.length === 0) {
     return <div className="text-sm text-muted py-4">No daily activity in this range.</div>;
   }
 
   return (
-    <div className="flex flex-col gap-2.5">
-      <div className="flex items-center justify-between gap-2 min-h-5">
-        <h2 className="section-label m-0">365-Day Activity Calendar</h2>
-        <span className="tabular text-xs text-muted">
-          {hovered
-            ? `${hovered.date}: ${fmtNum(hovered.count)} plays (${fmtDurationHours(hovered.ms_played)})`
-            : "Click any day to open in History"}
-        </span>
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2 flex-wrap min-h-5">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <h2 className="section-label m-0">
+            {selectedYear === "365d" ? "365-Day Activity Calendar" : `${selectedYear} Activity Calendar`}
+          </h2>
+          {years.length > 0 && (
+            <div className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setSelectedYear("365d")}
+                className={`px-2 py-0.5 text-xs tabular border cursor-pointer ${
+                  selectedYear === "365d"
+                    ? "border-accent bg-accent-soft text-accent font-medium"
+                    : "border-border bg-bg text-muted hover:text-ink"
+                }`}
+              >
+                365d
+              </button>
+              {years.slice(0, 4).map((y) => (
+                <button
+                  key={y}
+                  type="button"
+                  onClick={() => setSelectedYear(y)}
+                  className={`px-2 py-0.5 text-xs tabular border cursor-pointer ${
+                    selectedYear === y
+                      ? "border-accent bg-accent-soft text-accent font-medium"
+                      : "border-border bg-bg text-muted hover:text-ink"
+                  }`}
+                >
+                  {y}
+                </button>
+              ))}
+              {years.length > 4 && (
+                <select
+                  aria-label="Calendar year"
+                  className="px-1.5 py-0.5 bg-bg border border-border text-muted hover:text-ink tabular text-xs cursor-pointer"
+                  value={typeof selectedYear === "number" && !years.slice(0, 4).includes(selectedYear) ? String(selectedYear) : ""}
+                  onChange={(e) => {
+                    if (e.target.value) setSelectedYear(Number(e.target.value));
+                  }}
+                >
+                  <option value="">Older…</option>
+                  {years.slice(4).map((y) => (
+                    <option key={y} value={String(y)}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-3">
+          <span className="tabular text-xs text-muted">
+            {hovered
+              ? `${hovered.date}: ${fmtNum(hovered.count)} plays (${fmtDurationHours(hovered.ms_played)})`
+              : `${fmtNum(totalInWindow)} plays · click any day for History`}
+          </span>
+          <div className="hidden sm:inline-flex items-center gap-1 text-xs text-muted">
+            <span>Less</span>
+            {CAL_STEPS.map((bg, i) => (
+              <span
+                key={i}
+                className="w-2.5 h-2.5 border border-border-subtle inline-block"
+                style={{ backgroundColor: bg }}
+              />
+            ))}
+            <span>More</span>
+          </div>
+        </div>
       </div>
 
       <div className="overflow-x-auto pb-1">
-        <div className="inline-flex gap-1">
-          {weeks.map((col, wIdx) => (
-            <div key={wIdx} className="flex flex-col gap-1">
-              {col.map((cell, dIdx) => {
-                if (!cell) return <div key={dIdx} className="w-3 h-3" />;
-                const intensity = cell.count === 0 ? 0 : Math.max(0.22, cell.count / maxCount);
-                return (
-                  <button
-                    key={cell.date}
-                    type="button"
-                    aria-label={`${cell.date}: ${cell.count} plays`}
-                    onMouseEnter={() => setHovered(cell)}
-                    onMouseLeave={() => setHovered(null)}
-                    onClick={() => cell.count > 0 && onSelectDay?.(cell.date)}
-                    className={`w-3 h-3 border border-border-subtle ${
-                      cell.count > 0 ? "cursor-pointer" : "cursor-default"
-                    }`}
-                    style={{
-                      backgroundColor:
-                        cell.count === 0
-                          ? "var(--ll-bg)"
-                          : `color-mix(in srgb, var(--ll-ok) ${Math.round(intensity * 100)}%, var(--ll-bg))`,
-                    }}
-                  />
-                );
-              })}
+        <div className="inline-flex flex-col gap-1">
+          <div className="flex items-center gap-1 pl-8 tabular text-xs text-muted h-4 relative">
+            {monthLabels.map((m) => (
+              <span
+                key={`${m.col}-${m.label}`}
+                className="absolute top-0"
+                style={{ left: `${32 + m.col * 16}px` }}
+              >
+                {m.label}
+              </span>
+            ))}
+          </div>
+          <div className="inline-flex gap-1">
+            <div className="flex flex-col gap-1 w-7 shrink-0 tabular text-xs text-muted">
+              {DOW_LABELS.map((lbl, idx) => (
+                <span key={idx} className="h-3 leading-none flex items-center">
+                  {lbl}
+                </span>
+              ))}
             </div>
-          ))}
+            {weeks.map((col, wIdx) => (
+              <div key={wIdx} className="flex flex-col gap-1">
+                {col.map((cell, dIdx) => {
+                  if (!cell) return <div key={dIdx} className="w-3 h-3" />;
+                  const level = calLevel(cell.count, maxCount);
+                  return (
+                    <button
+                      key={cell.date}
+                      type="button"
+                      aria-label={`${cell.date}: ${cell.count} plays`}
+                      onMouseEnter={() => setHovered(cell)}
+                      onMouseLeave={() => setHovered(null)}
+                      onClick={() => cell.count > 0 && onSelectDay?.(cell.date)}
+                      className={`w-3 h-3 border border-border-subtle ${
+                        cell.count > 0 ? "cursor-pointer" : "cursor-default"
+                      }`}
+                      style={{ backgroundColor: CAL_STEPS[level] }}
+                    />
+                  );
+                })}
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </div>

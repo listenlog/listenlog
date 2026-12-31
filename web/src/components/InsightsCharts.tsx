@@ -6,6 +6,13 @@ import type { DiscoveryMonth } from "../generated/DiscoveryMonth";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
+const HEAT_STEPS = ["var(--ll-heat-0)", "var(--ll-heat-1)", "var(--ll-heat-2)", "var(--ll-heat-3)", "var(--ll-heat-4)"] as const;
+
+function heatLevel(count: number, max: number): number {
+  if (count <= 0 || max <= 0) return 0;
+  const r = count / max;
+  return r <= 0.25 ? 1 : r <= 0.5 ? 2 : r <= 0.75 ? 3 : 4;
+}
 
 export function CircadianMatrix({ cells }: { cells: CircadianCell[] }) {
   const [hover, setHover] = useState<CircadianCell | null>(null);
@@ -23,14 +30,27 @@ export function CircadianMatrix({ cells }: { cells: CircadianCell[] }) {
   }, [cells]);
 
   return (
-    <div className="flex flex-col gap-2.5">
-      <div className="flex items-center justify-between gap-2 min-h-5">
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2 flex-wrap min-h-5">
         <h2 className="section-label m-0">Circadian Listening Matrix (Local Time)</h2>
-        <span className="tabular text-xs text-muted">
-          {hover
-            ? `${DAYS[hover.day_of_week]} ${String(hover.hour).padStart(2, "0")}:00 — ${fmtNum(hover.count)} plays`
-            : "Hover any cell for exact count"}
-        </span>
+        <div className="flex items-center gap-3">
+          <span className="tabular text-xs text-muted">
+            {hover
+              ? `${DAYS[hover.day_of_week]} ${String(hover.hour).padStart(2, "0")}:00 — ${fmtNum(hover.count)} plays`
+              : "Hover any cell for exact count"}
+          </span>
+          <div className="hidden sm:inline-flex items-center gap-1 text-xs text-muted">
+            <span>Less</span>
+            {HEAT_STEPS.map((bg, i) => (
+              <span
+                key={i}
+                className="w-2.5 h-2.5 border border-border-subtle inline-block"
+                style={{ backgroundColor: bg }}
+              />
+            ))}
+            <span>More</span>
+          </div>
+        </div>
       </div>
 
       <div className="overflow-x-auto">
@@ -49,19 +69,14 @@ export function CircadianMatrix({ cells }: { cells: CircadianCell[] }) {
               <span className="tabular text-xs text-muted">{day}</span>
               {HOURS.map((hour) => {
                 const count = grid[dow]?.[hour] ?? 0;
-                const intensity = count === 0 ? 0 : Math.max(0.16, count / maxCount);
+                const level = heatLevel(count, maxCount);
                 return (
                   <div
                     key={hour}
                     onMouseEnter={() => setHover({ day_of_week: dow, hour, count })}
                     onMouseLeave={() => setHover(null)}
                     className="h-5 border border-border-subtle transition-transform hover:scale-110"
-                    style={{
-                      backgroundColor:
-                        count === 0
-                          ? "var(--ll-bg)"
-                          : `color-mix(in srgb, var(--ll-accent) ${Math.round(intensity * 100)}%, var(--ll-bg))`,
-                    }}
+                    style={{ backgroundColor: HEAT_STEPS[level] }}
                   />
                 );
               })}
@@ -88,7 +103,7 @@ export function DiscoveryChart({ months }: { months: DiscoveryMonth[] }) {
   }, [recent, mode]);
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2.5">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-3">
           <h2 className="section-label m-0">Discovery vs. Repeat Rate</h2>
@@ -139,27 +154,33 @@ export function DiscoveryChart({ months }: { months: DiscoveryMonth[] }) {
       {recent.length === 0 ? (
         <div className="text-sm text-muted py-4">Not enough data yet.</div>
       ) : (
-        <div className="h-36 bg-bg border border-border-subtle px-2 pt-3 pb-1 flex items-end gap-1">
-          {recent.map((d) => {
-            const fresh = mode === "artists" ? d.new_artists : d.new_tracks;
-            const rep = mode === "artists" ? d.repeat_artists : d.repeat_tracks;
-            const total = fresh + rep;
-            const hPct = total === 0 ? 0 : Math.max(3, (total / maxTotal) * 100);
-            const newPct = total === 0 ? 0 : (fresh / total) * 100;
-            return (
-              <div
-                key={d.month}
-                onMouseEnter={() => setHovered(d)}
-                onMouseLeave={() => setHovered(null)}
-                className="flex-1 h-full flex flex-col justify-end"
-              >
-                <div className="w-full flex flex-col-reverse" style={{ height: `${hPct}%` }}>
-                  <div className="w-full bg-ok" style={{ height: `${newPct}%` }} />
-                  <div className="w-full bg-border" style={{ height: `${100 - newPct}%` }} />
+        <div className="flex flex-col gap-1">
+          <div className="h-36 bg-bg border border-border-subtle px-2 pt-3 pb-1 flex items-end gap-1">
+            {recent.map((d) => {
+              const fresh = mode === "artists" ? d.new_artists : d.new_tracks;
+              const rep = mode === "artists" ? d.repeat_artists : d.repeat_tracks;
+              const total = fresh + rep;
+              const hPct = total === 0 ? 0 : Math.max(3, (total / maxTotal) * 100);
+              const newPct = total === 0 ? 0 : (fresh / total) * 100;
+              return (
+                <div
+                  key={d.month}
+                  onMouseEnter={() => setHovered(d)}
+                  onMouseLeave={() => setHovered(null)}
+                  className="flex-1 h-full flex flex-col justify-end"
+                >
+                  <div className="w-full flex flex-col-reverse" style={{ height: `${hPct}%` }}>
+                    <div className="w-full bg-ok" style={{ height: `${newPct}%` }} />
+                    <div className="w-full bg-border" style={{ height: `${100 - newPct}%` }} />
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+          <div className="flex justify-between tabular text-xs text-muted px-0.5">
+            <span>{recent[0]?.month}</span>
+            <span>{recent[recent.length - 1]?.month}</span>
+          </div>
         </div>
       )}
     </div>
@@ -196,7 +217,7 @@ export function ArtistSparklines({
             key={item.artist}
             type="button"
             onClick={() => onSelectArtist(item.artist)}
-            className="py-2 px-1.5 flex items-center gap-3 text-left hover:bg-surface-alt cursor-pointer"
+            className="py-1.5 px-1.5 flex items-center gap-3 text-left hover:bg-surface-alt cursor-pointer"
           >
             <span className="tabular text-xs text-muted w-5 shrink-0">
               {String(idx + 1).padStart(2, "0")}
