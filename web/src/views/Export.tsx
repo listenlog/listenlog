@@ -83,6 +83,7 @@ function PresetCard({
           min_ms: minMs ? Number(minMs) : null,
           default_ms: defaultMs ? Number(defaultMs) : null,
           exclude_skipped: excludeSkipped ? true : null,
+          raw_only: null,
         },
         source ? `${sourceLabel(source, "overview")} · ${preset.title}` : preset.title,
         qc,

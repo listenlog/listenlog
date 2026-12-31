@@ -143,3 +143,43 @@ pub fn write_json<W: Write>(
         .map_err(|err| CoreError::Serialize(format!("failed to serialize JSON export: {err}")))?;
     Ok(count)
 }
+
+/// Writes the standard 4-column Last.fm raw CSV header (`artist,album,track,uts`).
+pub fn write_lastfm_raw_csv_header<W: Write>(writer: W) -> Result<(), CoreError> {
+    let mut csv_writer = csv::Writer::from_writer(writer);
+    csv_writer
+        .write_record(["artist", "album", "track", "uts"])
+        .map_err(|err| {
+            CoreError::Serialize(format!("failed to write Last.fm CSV header: {err}"))
+        })?;
+    csv_writer.flush().map_err(|err| {
+        CoreError::Serialize(format!("failed to flush Last.fm CSV header: {err}"))
+    })?;
+    Ok(())
+}
+
+/// Appends one chunk of raw Last.fm events as standard 4-column Last.fm CSV (`artist,album,track,uts`).
+pub fn write_lastfm_raw_csv_chunk<W: Write>(
+    chunk: &[CanonicalListen],
+    writer: W,
+) -> Result<u64, CoreError> {
+    let mut csv_writer = csv::Writer::from_writer(writer);
+    let mut count = 0u64;
+    for listen in chunk {
+        csv_writer
+            .write_record([
+                listen.artist.as_str(),
+                listen.album.as_deref().unwrap_or(""),
+                listen.track.as_str(),
+                &listen.started_at_utc.to_string(),
+            ])
+            .map_err(|err| {
+                CoreError::Serialize(format!("failed to write Last.fm CSV row: {err}"))
+            })?;
+        count += 1;
+    }
+    csv_writer
+        .flush()
+        .map_err(|err| CoreError::Serialize(format!("failed to flush Last.fm CSV chunk: {err}")))?;
+    Ok(count)
+}

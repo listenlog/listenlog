@@ -7,7 +7,10 @@ use chrono::{DateTime, NaiveDate, SecondsFormat};
 use crate::dto::{CanonicalListen, ExportConfig};
 use crate::error::CoreError;
 
-pub use formats::{write_csv, write_json, write_listenbrainz_jsonl};
+pub use formats::{
+    write_csv, write_json, write_lastfm_raw_csv_chunk, write_lastfm_raw_csv_header,
+    write_listenbrainz_jsonl,
+};
 pub use spotify::{
     SPOTIFY_CHUNK_SIZE, SpotifyExtendedExportRow, build_spotify_extended_rows,
     write_spotify_extended_chunk,

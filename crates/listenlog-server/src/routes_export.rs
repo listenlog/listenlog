@@ -315,5 +315,6 @@ fn parse_export_query(raw: &str) -> Result<ExportRequest, ServerError> {
         min_ms,
         default_ms,
         exclude_skipped,
+        raw_only: None,
     })
 }

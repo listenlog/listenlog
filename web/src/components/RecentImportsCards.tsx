@@ -20,21 +20,21 @@ function serviceExportSpec(
   if (!source) return null;
   switch (source) {
     case "lastfm":
-      return { format: "csv", extLabel: "CSV", filename: "listenlog-lastfm.csv", source };
+      return { format: "csv", extLabel: "CSV", filename: "listenlog-lastfm-raw.csv", source };
     case "listenbrainz":
       return {
         format: "listenbrainz",
         extLabel: "JSONL",
-        filename: "listenlog-listenbrainz.jsonl",
+        filename: "listenlog-listenbrainz-raw.jsonl",
         source,
       };
     case "koito":
-      return { format: "koito", extLabel: "JSONL", filename: "listenlog-koito.jsonl", source };
+      return { format: "koito", extLabel: "JSONL", filename: "listenlog-koito-raw.jsonl", source };
     case "scrobble_api":
       return {
         format: "listenbrainz",
         extLabel: "JSONL",
-        filename: "listenlog-scrobble_api.jsonl",
+        filename: "listenlog-scrobble_api-raw.jsonl",
         source,
       };
     default:
@@ -275,8 +275,9 @@ export function RecentImportsCards({
                             min_ms: null,
                             default_ms: null,
                             exclude_skipped: null,
+                            raw_only: true,
                           },
-                          `${sourceLabel(svc.source, "detail")} · ${svc.extLabel}`,
+                          `${sourceLabel(svc.source, "detail")} (Raw) · ${svc.extLabel}`,
                           qc,
                           { autoDownload: true, showToast: true },
                         );

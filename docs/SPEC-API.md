@@ -167,7 +167,7 @@ Canonical exported types:
   - `SyncTriggerRequest { account?: String, full?: bool, no_dedupe?: bool }` *(never accepts `base_url`)*
   - `DedupeRequest { window_secs?: u64, grace_secs?: u64, same_source_secs?: u64, coalesce_paused_secs?: u64, fuzzy?: bool, fuzzy_threshold?: f64, save_defaults?: bool }`
   - `DedupeOverrideRequest { raw_event_id_a: i64, raw_event_id_b: i64, action: OverrideAction }`
-  - `ExportRequest { format: ExportFormat, from?: String, to?: String, sources?: Vec<SourceKind>, min_ms?: u64, default_ms?: u64, exclude_skipped?: bool }`
+  - `ExportRequest { format: ExportFormat, from?: String, to?: String, sources?: Vec<SourceKind>, min_ms?: u64, default_ms?: u64, exclude_skipped?: bool, raw_only?: bool }`
   - `ExportPreview { listens_count: u64, estimated_bytes: u64 }`
   - `ExportArtifact { id: String, fingerprint: String, format: ExportFormat, filename: String, label: String, listens_count: u64, byte_size: u64, created_at_utc: i64, fresh: bool }`
   - `ExportJobResponse { status: "ready" | "running", job_id?: String, artifact?: ExportArtifact }`

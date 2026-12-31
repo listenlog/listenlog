@@ -48,8 +48,9 @@ pub fn exports_dir(db_path: &Path) -> PathBuf {
         .join("exports")
 }
 
-pub fn fingerprint_config(cfg: &ExportConfig) -> String {
+pub fn fingerprint_config(cfg: &ExportConfig, raw_only: bool) -> String {
     let mut hasher = blake3::Hasher::new();
+    hasher.update(if raw_only { b"raw\0" } else { b"canon\0" });
     hasher.update(cfg.format.as_str().as_bytes());
     hasher.update(b"\0");
     if let Some(v) = cfg.from_utc {
@@ -87,10 +88,14 @@ pub fn format_extension(format: ExportFormat) -> (&'static str, &'static str) {
     }
 }
 
-pub fn describe_config(cfg: &ExportConfig) -> (String, String) {
+pub fn describe_config(cfg: &ExportConfig, raw_only: bool) -> (String, String) {
     let (ext, _) = format_extension(cfg.format);
     let prefix = if cfg.sources.len() == 1 {
-        format!("listenlog-{}", cfg.sources[0].as_str())
+        if raw_only {
+            format!("listenlog-{}-raw", cfg.sources[0].as_str())
+        } else {
+            format!("listenlog-{}", cfg.sources[0].as_str())
+        }
     } else {
         format!("listenlog-{}", cfg.format.as_str())
     };
@@ -104,7 +109,11 @@ pub fn describe_config(cfg: &ExportConfig) -> (String, String) {
         ExportFormat::Json => "JSON",
     };
     let label = if cfg.sources.len() == 1 {
-        format!("{} · {format_name}", cfg.sources[0].as_str())
+        if raw_only {
+            format!("{} (Raw) · {format_name}", cfg.sources[0].as_str())
+        } else {
+            format!("{} · {format_name}", cfg.sources[0].as_str())
+        }
     } else {
         format_name.to_string()
     };

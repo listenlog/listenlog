@@ -27,18 +27,32 @@ pub async fn post_export_job(
     State(state): State<Arc<AppState>>,
     Json(req): Json<ExportRequest>,
 ) -> Result<(StatusCode, Json<ExportJobResponse>), ServerError> {
+    let raw_only = req.raw_only.unwrap_or(false);
     let cfg = build_export_config(&req)?;
-    let fp = fingerprint_config(&cfg);
+    let raw_source = if raw_only {
+        if cfg.sources.len() != 1 {
+            return Err(ServerError::BadRequest(
+                "raw_only export requires exactly one source".to_string(),
+            ));
+        }
+        Some(cfg.sources[0])
+    } else {
+        None
+    };
+    let fp = fingerprint_config(&cfg, raw_only);
     let dir = exports_dir(&state.config.db_path);
 
     let cfg_preview = cfg.clone();
-    let (stamp, preview) = state
+    let (stamp, total_est) = state
         .read_pool
         .run(move |store| {
-            Ok((
-                store.query_library_stamp()?,
-                store.query_export_preview(&cfg_preview)?,
-            ))
+            let stamp = store.query_library_stamp()?;
+            let count = if let Some(src) = raw_source {
+                store.query_raw_events_export_count(src)?
+            } else {
+                store.query_export_preview(&cfg_preview)?.listens_count
+            };
+            Ok((stamp, count))
         })
         .await?;
 
@@ -85,9 +99,10 @@ pub async fn post_export_job(
         let res = run_export_task(
             Arc::clone(&state_bg),
             cfg,
+            raw_source,
             fp_bg.clone(),
             stamp,
-            preview.listens_count,
+            total_est,
             Arc::clone(&cancel),
             sink,
         )

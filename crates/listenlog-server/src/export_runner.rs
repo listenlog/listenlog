@@ -6,9 +6,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use listenlog_core::dto::{ExportConfig, ProgressEvent};
 use listenlog_core::exporters::{
-    JsonArrayStreamWriter, write_csv_chunk, write_csv_header, write_listenbrainz_jsonl_chunk,
+    JsonArrayStreamWriter, write_csv_chunk, write_csv_header, write_lastfm_raw_csv_chunk,
+    write_lastfm_raw_csv_header, write_listenbrainz_jsonl_chunk,
 };
-use listenlog_core::{ExportFormat, ProgressSink};
+use listenlog_core::{ExportFormat, ProgressSink, SourceKind};
 use listenlog_io::{IoError, spool_export_zip_pages};
 
 use crate::AppState;
@@ -20,9 +21,11 @@ use crate::scrobble::now_utc_secs;
 
 const EXPORT_PAGE_SIZE: usize = 5_000;
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn run_export_task(
     state: Arc<AppState>,
     cfg: ExportConfig,
+    raw_source: Option<SourceKind>,
     fingerprint: String,
     library_stamp: String,
     total_est: u64,
@@ -31,7 +34,7 @@ pub(crate) async fn run_export_task(
 ) -> Result<StoredArtifactMeta, String> {
     let dir = exports_dir(&state.config.db_path);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let (filename, label) = describe_config(&cfg);
+    let (filename, label) = describe_config(&cfg, raw_source.is_some());
     let (ext, _) = format_extension(cfg.format);
     let now = now_utc_secs();
     let id = format!("{fingerprint}-{now}");
@@ -48,7 +51,12 @@ pub(crate) async fn run_export_task(
         ExportFormat::Aurral | ExportFormat::SpotifyExtended => {
             write_zip_artifact(&state, &cfg, &tmp_path, total_est, &label, &cancel, sink).await?
         }
-        _ => write_flat_artifact(&state, &cfg, &tmp_path, total_est, &label, &cancel, sink).await?,
+        _ => {
+            write_flat_artifact(
+                &state, &cfg, raw_source, &tmp_path, total_est, &label, &cancel, sink,
+            )
+            .await?
+        }
     };
 
     if cancel.load(Ordering::SeqCst) {
@@ -121,9 +129,11 @@ async fn write_zip_artifact(
     .map_err(|e| e.to_string())?
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn write_flat_artifact(
     state: &Arc<AppState>,
     cfg: &ExportConfig,
+    raw_source: Option<SourceKind>,
     tmp_path: &Path,
     total_est: u64,
     label: &str,
@@ -132,8 +142,14 @@ async fn write_flat_artifact(
 ) -> Result<u64, String> {
     let file = File::create(tmp_path).map_err(|e| e.to_string())?;
     let mut writer = BufWriter::new(file);
+    let is_lastfm_raw_csv =
+        cfg.format == ExportFormat::Csv && raw_source == Some(SourceKind::Lastfm);
     if cfg.format == ExportFormat::Csv {
-        write_csv_header(&mut writer).map_err(|e| e.to_string())?;
+        if is_lastfm_raw_csv {
+            write_lastfm_raw_csv_header(&mut writer).map_err(|e| e.to_string())?;
+        } else {
+            write_csv_header(&mut writer).map_err(|e| e.to_string())?;
+        }
     }
     let mut after: Option<(i64, i64)> = None;
     let mut written = 0u64;
@@ -146,7 +162,13 @@ async fn write_flat_artifact(
         let c = cfg.clone();
         let page = state
             .read_pool
-            .run(move |store| store.query_listens_for_export_page(&c, after, EXPORT_PAGE_SIZE))
+            .run(move |store| {
+                if let Some(src) = raw_source {
+                    store.query_raw_events_for_export_page(src, after, EXPORT_PAGE_SIZE)
+                } else {
+                    store.query_listens_for_export_page(&c, after, EXPORT_PAGE_SIZE)
+                }
+            })
             .await
             .map_err(|e| format!("{e:?}"))?;
         if page.is_empty() {
@@ -159,7 +181,11 @@ async fn write_flat_artifact(
                     .map_err(|e| e.to_string())?
             }
             ExportFormat::Csv => {
-                write_csv_chunk(&page, cfg, &mut writer).map_err(|e| e.to_string())?
+                if is_lastfm_raw_csv {
+                    write_lastfm_raw_csv_chunk(&page, &mut writer).map_err(|e| e.to_string())?
+                } else {
+                    write_csv_chunk(&page, cfg, &mut writer).map_err(|e| e.to_string())?
+                }
             }
             ExportFormat::Json => {
                 if !json_started {

@@ -185,4 +185,6 @@ pub struct ExportRequest {
     pub default_ms: Option<u64>,
     #[serde(default)]
     pub exclude_skipped: Option<bool>,
+    #[serde(default)]
+    pub raw_only: Option<bool>,
 }

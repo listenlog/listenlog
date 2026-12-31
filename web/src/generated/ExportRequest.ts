@@ -5,4 +5,4 @@ import type { SourceKind } from "./SourceKind";
 /**
  * Request payload for `POST /api/v1/exports` and query contract for `GET /api/v1/exports`.
  */
-export type ExportRequest = { format: ExportFormat, from: string | null, to: string | null, sources: Array<SourceKind> | null, min_ms: number | null, default_ms: number | null, exclude_skipped: boolean | null, };
+export type ExportRequest = { format: ExportFormat, from: string | null, to: string | null, sources: Array<SourceKind> | null, min_ms: number | null, default_ms: number | null, exclude_skipped: boolean | null, raw_only: boolean | null, };
