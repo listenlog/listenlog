@@ -102,16 +102,16 @@ pub async fn get_listen_sources(
     Ok(Json(prov))
 }
 
-/// `POST /api/v1/dedupe/preview` — dry-run dedupe without mutating `listens`.
+/// `POST /api/v1/dedupe/preview` — dry-run dedupe without mutating `listens` (runs on read pool).
 pub async fn post_dedupe_preview(
     State(state): State<Arc<AppState>>,
     Json(req): Json<listenlog_core::dto::DedupeRequest>,
 ) -> Result<Json<DedupeReport>, ServerError> {
     let report = state
-        .writer
+        .read_pool
         .run(move |store| {
             let cfg = merge_dedupe_config(store.read_dedupe_config()?, &req)?;
-            store.run_dedupe(cfg, true, false, 25, &NoopProgressSink)
+            store.preview_dedupe(cfg, 25)
         })
         .await?;
     Ok(Json(report))

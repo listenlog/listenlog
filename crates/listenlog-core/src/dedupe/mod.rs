@@ -72,7 +72,18 @@ pub fn deduplicate(
     max_samples: usize,
 ) -> DedupeOutput {
     let override_map = build_override_map(overrides);
+    let force_merge_ids: HashSet<i64> = overrides
+        .iter()
+        .filter(|ov| ov.action == OverrideAction::ForceMerge)
+        .flat_map(|ov| [ov.raw_event_id_a, ov.raw_event_id_b])
+        .collect();
     let coalesce_pairs = find_paused_coalesce_pairs(events, config.coalesce_paused_secs);
+    let max_reach = config
+        .window_secs
+        .max(config.grace_secs)
+        .max(config.coalesce_paused_secs)
+        .max(config.same_source_secs)
+        .max(0);
 
     let mut partitions: BTreeMap<(&str, &str), Vec<(usize, &RawEvent)>> = BTreeMap::new();
     for (idx, event) in events.iter().enumerate() {
@@ -91,21 +102,56 @@ pub fn deduplicate(
         group.sort_by_key(|&(_, e)| (e.started_at_utc, e.source.priority(), e.id.unwrap_or(0)));
 
         let mut clusters: Vec<Cluster<'_>> = Vec::new();
+        let mut active: Vec<usize> = Vec::new();
         for (ev_idx, event) in group {
-            let best = clusters
-                .iter()
-                .enumerate()
-                .filter_map(|(idx, cluster)| {
-                    cluster
-                        .evaluate_candidate(ev_idx, event, config, &override_map, &coalesce_pairs)
-                        .map(|(reason, conf)| (idx, reason, conf, cluster.anchor_distance(event)))
-                })
-                .min_by_key(|&(idx, _, _, dist)| (dist, idx));
+            let has_force_merge = event.id.is_some_and(|id| force_merge_ids.contains(&id));
+            let min_end = event.started_at_utc.saturating_sub(max_reach);
+            active.retain(|&idx| clusters[idx].max_effective_end >= min_end);
+
+            let best = if has_force_merge {
+                clusters
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(idx, cluster)| {
+                        cluster
+                            .evaluate_candidate(
+                                ev_idx,
+                                event,
+                                config,
+                                &override_map,
+                                &coalesce_pairs,
+                            )
+                            .map(|(reason, conf)| {
+                                (idx, reason, conf, cluster.anchor_distance(event))
+                            })
+                    })
+                    .min_by_key(|&(idx, _, _, dist)| (dist, idx))
+            } else {
+                active
+                    .iter()
+                    .filter_map(|&idx| {
+                        let cluster = &clusters[idx];
+                        cluster
+                            .evaluate_candidate(
+                                ev_idx,
+                                event,
+                                config,
+                                &override_map,
+                                &coalesce_pairs,
+                            )
+                            .map(|(reason, conf)| {
+                                (idx, reason, conf, cluster.anchor_distance(event))
+                            })
+                    })
+                    .min_by_key(|&(idx, _, _, dist)| (dist, idx))
+            };
 
             if let Some((idx, reason, conf, _)) = best {
                 clusters[idx].push(ev_idx, event, reason, conf);
             } else {
+                let new_idx = clusters.len();
                 clusters.push(Cluster::new(ev_idx, event));
+                active.push(new_idx);
             }
         }
 

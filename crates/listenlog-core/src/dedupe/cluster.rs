@@ -17,11 +17,13 @@ pub(super) struct Cluster<'a> {
     pub members: Vec<ClusterMember<'a>>,
     pub min_started_at: i64,
     pub max_started_at: i64,
+    pub max_effective_end: i64,
     pub anchor_started_at: i64,
 }
 
 impl<'a> Cluster<'a> {
     pub(super) fn new(index: usize, event: &'a RawEvent) -> Self {
+        let eff_end = event.ended_at_utc.unwrap_or(event.started_at_utc);
         Self {
             members: vec![ClusterMember {
                 index,
@@ -31,6 +33,7 @@ impl<'a> Cluster<'a> {
             }],
             min_started_at: event.started_at_utc,
             max_started_at: event.started_at_utc,
+            max_effective_end: eff_end,
             anchor_started_at: event.started_at_utc,
         }
     }
@@ -44,6 +47,8 @@ impl<'a> Cluster<'a> {
     ) {
         self.min_started_at = self.min_started_at.min(event.started_at_utc);
         self.max_started_at = self.max_started_at.max(event.started_at_utc);
+        let eff_end = event.ended_at_utc.unwrap_or(event.started_at_utc);
+        self.max_effective_end = self.max_effective_end.max(eff_end);
         self.members.push(ClusterMember {
             index,
             event,

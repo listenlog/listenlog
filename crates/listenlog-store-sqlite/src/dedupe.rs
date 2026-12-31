@@ -11,6 +11,37 @@ use crate::error::StoreError;
 use crate::{SqliteStore, write_dedupe_meta};
 
 impl SqliteStore {
+    /// Read-only dry-run deduplication preview that can safely execute on a `ReadPool` connection.
+    pub fn preview_dedupe(
+        &self,
+        config: DedupeConfig,
+        show_samples: usize,
+    ) -> Result<DedupeReport, StoreError> {
+        let stored_norm_ver = self
+            .read_meta_i64("normalization_version")?
+            .unwrap_or(NORMALIZATION_VERSION as i64);
+        let mut events = self.load_all_raw_events()?;
+        if stored_norm_ver < NORMALIZATION_VERSION as i64 {
+            for ev in &mut events {
+                ev.artist_norm = normalize_key(&ev.artist_raw);
+                ev.track_norm = normalize_key(&ev.track_raw);
+            }
+        }
+        let overrides = self.load_dedupe_overrides()?;
+        let output = deduplicate(&events, &overrides, config, show_samples);
+        Ok(DedupeReport {
+            config,
+            dry_run: true,
+            defaults_saved: false,
+            raw_events_scanned: output.raw_events_scanned,
+            canonical_listens: output.listens.len() as u64,
+            duplicates_merged: output.duplicates_merged,
+            samples: output.samples,
+            reason_counts: output.reason_counts,
+            delta_histogram: output.delta_histogram,
+        })
+    }
+
     /// Executes the single deterministic full-rebuild deduplication path (ADR-0004).
     ///
     /// When `dry_run` is `true`, computes the report without mutating `listens`, `listen_sources`,
