@@ -66,6 +66,17 @@ export function Overview() {
     void navigate({ to: "/history", search });
   }
 
+  function openMonthHistory(month: string) {
+    const [yStr, mStr] = month.split("-");
+    const y = Number(yStr);
+    const m = Number(mStr);
+    const lastDay =
+      Number.isFinite(y) && Number.isFinite(m)
+        ? String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")
+        : "28";
+    openHistory({ from: `${month}-01`, to: `${month}-${lastDay}` });
+  }
+
   if (isLoading) {
     return (
       <div className="flex flex-col gap-4" role="status" aria-label="Loading library overview">
@@ -128,7 +139,7 @@ export function Overview() {
         <h2 className="section-label mb-3 mt-0">Monthly Activity by Source</h2>
         <MonthlyTimelineChart
           buckets={data.monthly_coverage}
-          onSelectMonth={(month) => openHistory({ from: `${month}-01`, to: `${month}-31` })}
+          onSelectMonth={openMonthHistory}
         />
       </section>
 

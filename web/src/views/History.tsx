@@ -39,6 +39,14 @@ export function History() {
   const [sort, setSort] = useState<"started_at_desc" | "started_at_asc">("started_at_desc");
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
+  useEffect(() => {
+    setQInput(urlSearch.q ?? "");
+    setDebouncedQ(urlSearch.q ?? "");
+    setSource(urlSearch.source ?? "");
+    setFrom(urlSearch.from ?? "");
+    setTo(urlSearch.to ?? "");
+  }, [urlSearch.q, urlSearch.source, urlSearch.from, urlSearch.to]);
+
   const searchRef = useRef<HTMLInputElement>(null);
   const parentRef = useRef<HTMLDivElement>(null);
 
