@@ -3,4 +3,4 @@
 /**
  * Kind of asynchronous background job tracked by `listenlog-server`.
  */
-export type JobKind = "import" | "sync";
+export type JobKind = "import" | "sync" | "export";

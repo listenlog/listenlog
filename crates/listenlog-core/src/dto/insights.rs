@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::model::MatchReason;
+use crate::model::{ExportFormat, MatchReason};
 
 /// Count of merged raw events grouped by match reason.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,6 +35,47 @@ pub struct ExportPreview {
     pub listens_count: u64,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub estimated_bytes: u64,
+}
+
+/// Retained export archive stored in `<db_dir>/exports/` with live library freshness.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/generated/"))]
+pub struct ExportArtifact {
+    pub id: String,
+    pub fingerprint: String,
+    pub format: ExportFormat,
+    pub filename: String,
+    pub label: String,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub listens_count: u64,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub byte_size: u64,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub created_at_utc: i64,
+    pub fresh: bool,
+}
+
+/// Status returned by `POST /api/v1/exports/jobs`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/generated/"))]
+pub enum ExportJobStatus {
+    Ready,
+    Running,
+}
+
+/// Response returned by `POST /api/v1/exports/jobs`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/generated/"))]
+pub struct ExportJobResponse {
+    pub status: ExportJobStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact: Option<ExportArtifact>,
 }
 
 /// Single cell in the 7x24 circadian listening matrix (`day_of_week`: 0=Mon..6=Sun, `hour`: 0..23).

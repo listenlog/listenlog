@@ -18,6 +18,7 @@ pub struct JobAccepted {
 pub enum JobKind {
     Import,
     Sync,
+    Export,
 }
 
 /// Lifecycle state of an asynchronous background job.

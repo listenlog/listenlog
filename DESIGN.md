@@ -67,6 +67,7 @@ ListenLog’s visual language across the **CLI**, **TUI**, and **Web Console** f
    - One-click presets (`Strict`, `Balanced`, `Aggressive + Fuzzy`), sliders/inputs for tuning parameters, live preview (`POST /api/v1/dedupe/preview`), apply (`POST /api/v1/dedupe/apply`), **Match Reason Breakdown** bar, **Timestamp Offset (`Δs`) Histogram**, one-click **`Split`** on sample pairs, and durable `dedupe_overrides` management.
 6. **Export (`Export.tsx`, `/export`)**:
    - Preset cards (**Aurral Single ZIP**, **Spotify Extended ZIP**, **ListenBrainz / Koito JSONL**, **CSV**, **JSON**) with date-range & source filters, human-readable duration rules (`30s` / `3m`), and live pre-download listen count & size estimate (`GET /api/v1/exports/preview`).
+   - **Active & Recent Exports** section displaying live async export job cards (progress bar, `rows/s`, smoothed ETA, cancel) and retained cached artifacts (`Ready` / `Outdated`, instant `Download`, `Regenerate`, `Delete`), backed by `<db_dir>/exports/` and global bottom-right Toast notifications across all tabs.
 
 ### Artist & Album Detail Views + Entity Metadata Drawers *(Phase 3b)*
 7. **Artwork & Entity Metadata**:

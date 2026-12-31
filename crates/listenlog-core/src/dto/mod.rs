@@ -14,7 +14,8 @@ pub use events::{
 };
 pub use insights::{
     ArtistSparkline, CircadianCell, ConcentrationStats, DailyActivity, DeltaBucket, DiscoveryMonth,
-    ExportPreview, LibraryInsights, ReasonCount, SessionStats, StreakSummary,
+    ExportArtifact, ExportJobResponse, ExportJobStatus, ExportPreview, LibraryInsights,
+    ReasonCount, SessionStats, StreakSummary,
 };
 pub use reports::{
     ArtistAggregate, DedupeMatchSample, DedupeOverrideEntry, DedupeReport, DoctorReport,
@@ -138,6 +139,9 @@ mod ts_tests {
         ReasonCount::export_all(&cfg).expect("export ReasonCount");
         DeltaBucket::export_all(&cfg).expect("export DeltaBucket");
         ExportPreview::export_all(&cfg).expect("export ExportPreview");
+        ExportArtifact::export_all(&cfg).expect("export ExportArtifact");
+        ExportJobStatus::export_all(&cfg).expect("export ExportJobStatus");
+        ExportJobResponse::export_all(&cfg).expect("export ExportJobResponse");
         CircadianCell::export_all(&cfg).expect("export CircadianCell");
         DailyActivity::export_all(&cfg).expect("export DailyActivity");
         StreakSummary::export_all(&cfg).expect("export StreakSummary");

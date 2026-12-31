@@ -59,4 +59,16 @@ impl SqliteStore {
             estimated_bytes: count.saturating_mul(bytes_per_listen),
         })
     }
+
+    /// Returns a lightweight fingerprint of the canonical `listens` table for export cache freshness.
+    pub fn query_library_stamp(&self) -> Result<String, StoreError> {
+        let (count, max_id, sum_src, max_ts): (i64, i64, i64, i64) = self.conn.query_row(
+            "SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(SUM(source_count), 0),
+                    COALESCE(MAX(started_at_utc), 0)
+             FROM listens",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )?;
+        Ok(format!("{count}:{max_id}:{sum_src}:{max_ts}"))
+    }
 }

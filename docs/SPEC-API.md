@@ -161,7 +161,7 @@ Canonical exported types:
   - `ListenListItem { listen: CanonicalListen, album_image_hash?: String, artist_image_hash?: String }` *(image hashes populated in Phase 3b)*
   - `ListensPage { items: Vec<ListenListItem>, next_cursor?: String, has_more: bool }`
   - `JobAccepted { job_id: String }`
-  - `JobStatusResponse { job_id: String, kind: "import" | "sync", status: "running" | "completed" | "failed", progress?: ProgressEvent, error?: String }`
+  - `JobStatusResponse { job_id: String, kind: "import" | "sync" | "export", status: "running" | "completed" | "failed", progress?: ProgressEvent, error?: String }`
   - `SyncStatusEntry { source: SourceKind, account?: String, base_url?: String, configured: bool, forward_cursor_ts_utc?: i64, backfill_complete: bool, updated_at_utc?: i64 }`
   - `SyncCredentialsUpdate { source: SourceKind, account?: String, base_url?: String /* koito only */, api_key?: String, api_secret?: String, session_key?: String, token?: String }` *(write-only; `None` preserves existing value, `Some("")` clears)*
   - `SyncTriggerRequest { account?: String, full?: bool, no_dedupe?: bool }` *(never accepts `base_url`)*
@@ -169,6 +169,8 @@ Canonical exported types:
   - `DedupeOverrideRequest { raw_event_id_a: i64, raw_event_id_b: i64, action: OverrideAction }`
   - `ExportRequest { format: ExportFormat, from?: String, to?: String, sources?: Vec<SourceKind>, min_ms?: u64, default_ms?: u64, exclude_skipped?: bool }`
   - `ExportPreview { listens_count: u64, estimated_bytes: u64 }`
+  - `ExportArtifact { id: String, fingerprint: String, format: ExportFormat, filename: String, label: String, listens_count: u64, byte_size: u64, created_at_utc: i64, fresh: bool }`
+  - `ExportJobResponse { status: "ready" | "running", job_id?: String, artifact?: ExportArtifact }`
   - `LibraryInsights { circadian: Vec<CircadianCell>, daily_calendar: Vec<DailyActivity>, streaks: StreakSummary, discovery_monthly: Vec<DiscoveryMonth>, sessions: SessionStats, concentration: ConcentrationStats }`
   - `ReasonCount { reason: MatchReason, count: u64 }` & `DeltaBucket { label: String, min_secs: i64, max_secs: i64, count: u64 }`
   - `NowPlayingState { artist: String, track: String, album?: String, started_at_utc: i64, expires_at_utc: i64 }`
@@ -225,6 +227,10 @@ Regeneration gate: `cargo test -p listenlog-core --features ts export_bindings`.
 - `POST /api/v1/dedupe/preview` & `POST /api/v1/dedupe/apply` — Body `DedupeRequest` → `200 DedupeReport`.
 - `GET  /api/v1/dedupe/overrides`, `POST /api/v1/dedupe/overrides` (`DedupeOverrideRequest` → `201`), `DELETE /api/v1/dedupe/overrides/:a/:b` (`204`).
 - `GET  /api/v1/exports/preview` — Same query params as `GET /api/v1/exports`; returns `200 ExportPreview` (`listens_count` + `estimated_bytes`) without generating the full archive.
+- `POST /api/v1/exports/jobs` — Body `ExportRequest`; checks `<db_dir>/exports/` for a fresh matching artifact (`200 ExportJobResponse { status: "ready", artifact }`), reattaches to an identical in-flight export job (`202`), or queues a new async `JobKind::Export` job (max `2` concurrent → `409 Conflict`) emitting row-level `ProgressEvent`s on `GET /api/v1/jobs/:id/events` (`202 ExportJobResponse { status: "running", job_id }`).
+- `GET  /api/v1/exports/artifacts` — Lists retained artifacts in `<db_dir>/exports/` (bounded FIFO cap: 10 files / 500 MiB) with live `fresh: bool` against the current library stamp.
+- `GET  /api/v1/exports/artifacts/:id/download` — Streams a completed export artifact with `Content-Length` and `Content-Disposition: attachment`.
+- `DELETE /api/v1/exports/artifacts/:id` — Removes a retained export artifact and its sidecar metadata (`204 No Content`).
 - `GET  /api/v1/exports` *(query params matching `ExportRequest`, for native `<a download>` browser streaming)* & `POST /api/v1/exports` *(JSON body `ExportRequest`)* — Returns `200` with format-appropriate `Content-Type` and `Content-Disposition: attachment; filename="..."` (JSONL/CSV/JSON streamed in 5k-row keyset chunks; Aurral/Spotify ZIP spooled to ephemeral `tempfile::NamedTempFile` via 5k-row keyset reads + `ZipWriter` and streamed with `Content-Length`).
 
 ### Phase 3b Media, Aggregate & Entity Endpoints

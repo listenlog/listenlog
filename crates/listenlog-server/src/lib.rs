@@ -6,9 +6,12 @@ pub mod auth;
 pub mod config;
 pub mod db;
 pub mod error;
+pub mod export_runner;
+pub mod exports_store;
 pub mod jobs;
 pub mod routes_core;
 pub mod routes_export;
+pub mod routes_export_jobs;
 pub mod routes_import;
 pub mod routes_insights;
 pub mod routes_sync;
@@ -139,6 +142,19 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             delete(routes_core::delete_dedupe_override),
         )
         .route("/exports/preview", get(routes_export::get_export_preview))
+        .route("/exports/jobs", post(routes_export_jobs::post_export_job))
+        .route(
+            "/exports/artifacts",
+            get(routes_export_jobs::get_export_artifacts),
+        )
+        .route(
+            "/exports/artifacts/{id}/download",
+            get(routes_export_jobs::download_export_artifact),
+        )
+        .route(
+            "/exports/artifacts/{id}",
+            delete(routes_export_jobs::delete_export_artifact),
+        )
         .route(
             "/exports",
             get(routes_export::get_export).post(routes_export::post_export),

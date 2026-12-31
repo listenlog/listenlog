@@ -1,4 +1,4 @@
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::convert::Infallible;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -19,6 +19,7 @@ use crate::error::ServerError;
 
 const MAX_RETAINED_JOBS: usize = 32;
 const JOB_RETENTION_SECS: u64 = 15 * 60;
+const MAX_CONCURRENT_EXPORTS: usize = 2;
 
 struct JobRecord {
     id: String,
@@ -37,6 +38,7 @@ pub struct JobRegistry {
     jobs: Mutex<VecDeque<JobRecord>>,
     active_import: AtomicBool,
     active_syncs: Mutex<HashSet<SourceKind>>,
+    active_exports: Mutex<HashMap<String, String>>,
     in_flight_jobs: AtomicUsize,
 }
 
@@ -47,6 +49,7 @@ impl Default for JobRegistry {
             jobs: Mutex::new(VecDeque::with_capacity(MAX_RETAINED_JOBS)),
             active_import: AtomicBool::new(false),
             active_syncs: Mutex::new(HashSet::new()),
+            active_exports: Mutex::new(HashMap::new()),
             in_flight_jobs: AtomicUsize::new(0),
         }
     }
@@ -86,6 +89,33 @@ impl JobRegistry {
             guard.remove(&source);
         }
         self.in_flight_jobs.fetch_sub(1, Ordering::SeqCst);
+    }
+
+    pub fn find_running_export(&self, fingerprint: &str) -> Option<String> {
+        self.active_exports
+            .lock()
+            .ok()
+            .and_then(|g| g.get(fingerprint).cloned())
+    }
+
+    pub fn try_acquire_export(&self, fingerprint: &str, job_id: &str) -> bool {
+        if let Ok(mut guard) = self.active_exports.lock() {
+            if guard.len() >= MAX_CONCURRENT_EXPORTS && !guard.contains_key(fingerprint) {
+                return false;
+            }
+            guard.insert(fingerprint.to_string(), job_id.to_string());
+            self.in_flight_jobs.fetch_add(1, Ordering::SeqCst);
+            return true;
+        }
+        false
+    }
+
+    pub fn release_export(&self, fingerprint: &str) {
+        if let Ok(mut guard) = self.active_exports.lock()
+            && guard.remove(fingerprint).is_some()
+        {
+            self.in_flight_jobs.fetch_sub(1, Ordering::SeqCst);
+        }
     }
 
     #[must_use]

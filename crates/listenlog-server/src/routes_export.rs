@@ -244,7 +244,7 @@ fn stream_chunked_flat(
         .map_err(|err| ServerError::Internal(err.to_string()))
 }
 
-fn build_export_config(req: &ExportRequest) -> Result<ExportConfig, ServerError> {
+pub(crate) fn build_export_config(req: &ExportRequest) -> Result<ExportConfig, ServerError> {
     let mut cfg = ExportConfig::for_format(req.format);
     if let Some(ref raw) = req.from {
         cfg.from_utc = Some(parse_date_bound(raw, false)?);
