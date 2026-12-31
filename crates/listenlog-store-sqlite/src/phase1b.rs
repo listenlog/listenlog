@@ -57,10 +57,83 @@ impl SqliteStore {
         }
     }
 
+    /// Opens a single `'running'` `import_batches` row for a multi-page remote sync run.
+    pub fn begin_sync_batch(
+        &mut self,
+        source: SourceKind,
+        account: &str,
+    ) -> Result<i64, StoreError> {
+        let now = now_utc_secs();
+        let origin = format!("sync:{source}:{account}");
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute(
+            "INSERT INTO import_batches (source, origin, started_at_utc, status)
+             VALUES (?1, ?2, ?3, 'running')",
+            params![source.as_str(), &origin, now],
+        )?;
+        let batch_id = tx.last_insert_rowid();
+        tx.commit()?;
+        Ok(batch_id)
+    }
+
+    /// Finalizes a sync run's `import_batches` row; drops empty no-op batches on success.
+    pub fn finish_sync_batch(&mut self, batch_id: i64, succeeded: bool) -> Result<(), StoreError> {
+        let now = now_utc_secs();
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let (events_read, warning_count): (i64, i64) = tx.query_row(
+            "SELECT events_read, warning_count FROM import_batches WHERE id = ?1",
+            params![batch_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        if succeeded && events_read == 0 && warning_count == 0 {
+            tx.execute(
+                "DELETE FROM import_batches WHERE id = ?1",
+                params![batch_id],
+            )?;
+        } else {
+            let status = if succeeded { "completed" } else { "failed" };
+            tx.execute(
+                "UPDATE import_batches SET finished_at_utc = ?1, status = ?2 WHERE id = ?3",
+                params![now, status, batch_id],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Atomically commits a fetched sync page's raw events, warnings, and updated `sync_state`
     /// inside a single `BEGIN IMMEDIATE` transaction (ADR-0005).
     pub fn commit_sync_page(
         &mut self,
+        source: SourceKind,
+        account: &str,
+        events: &[RawEvent],
+        events_skipped: u64,
+        warnings: &[ParseWarning],
+        state: &SyncStateRow,
+    ) -> Result<u64, StoreError> {
+        self.commit_sync_page_into_batch(
+            None,
+            source,
+            account,
+            events,
+            events_skipped,
+            warnings,
+            state,
+        )
+    }
+
+    /// Atomically commits a fetched sync page into an existing `'running'` batch (if `batch_id`
+    /// is `Some`) or a standalone completed batch (if `None`), updating `sync_state` in the same
+    /// `BEGIN IMMEDIATE` transaction (ADR-0005).
+    #[allow(clippy::too_many_arguments)]
+    pub fn commit_sync_page_into_batch(
+        &mut self,
+        existing_batch_id: Option<i64>,
         source: SourceKind,
         account: &str,
         events: &[RawEvent],
@@ -77,12 +150,17 @@ impl SqliteStore {
 
         let mut inserted = 0u64;
         if !events.is_empty() || !warnings.is_empty() {
-            tx.execute(
-                "INSERT INTO import_batches (source, origin, started_at_utc, status)
-                 VALUES (?1, ?2, ?3, 'running')",
-                params![source.as_str(), &origin, now],
-            )?;
-            let batch_id = tx.last_insert_rowid();
+            let (batch_id, standalone) = match existing_batch_id {
+                Some(id) => (id, false),
+                None => {
+                    tx.execute(
+                        "INSERT INTO import_batches (source, origin, started_at_utc, status)
+                         VALUES (?1, ?2, ?3, 'running')",
+                        params![source.as_str(), &origin, now],
+                    )?;
+                    (tx.last_insert_rowid(), true)
+                }
+            };
 
             {
                 let mut stmt = tx.prepare(
@@ -120,38 +198,65 @@ impl SqliteStore {
             }
 
             if !warnings.is_empty() {
-                let mut wstmt = tx.prepare(
-                    "INSERT INTO import_warnings (import_batch_id, origin, record_index, reason)
-                     VALUES (?1, ?2, ?3, ?4)",
+                let stored_so_far: i64 = tx.query_row(
+                    "SELECT COUNT(*) FROM import_warnings WHERE import_batch_id = ?1",
+                    params![batch_id],
+                    |r| r.get(0),
                 )?;
-                for w in warnings.iter().take(MAX_STORED_WARNINGS_PER_BATCH) {
-                    wstmt.execute(params![
-                        batch_id,
-                        &w.origin,
-                        w.record_index.map(|n| n as i64),
-                        &w.reason,
-                    ])?;
+                let remaining =
+                    MAX_STORED_WARNINGS_PER_BATCH.saturating_sub(stored_so_far.max(0) as usize);
+                if remaining > 0 {
+                    let mut wstmt = tx.prepare(
+                        "INSERT INTO import_warnings (import_batch_id, origin, record_index, reason)
+                         VALUES (?1, ?2, ?3, ?4)",
+                    )?;
+                    for w in warnings.iter().take(remaining) {
+                        wstmt.execute(params![
+                            batch_id,
+                            &w.origin,
+                            w.record_index.map(|n| n as i64),
+                            &w.reason,
+                        ])?;
+                    }
                 }
             }
 
-            tx.execute(
-                "UPDATE import_batches
-                 SET finished_at_utc = ?1,
-                     events_read = ?2,
-                     events_inserted = ?3,
-                     events_skipped = ?4,
-                     warning_count = ?5,
-                     status = 'completed'
-                 WHERE id = ?6",
-                params![
-                    now,
-                    events.len() as i64,
-                    inserted as i64,
-                    events_skipped as i64,
-                    warnings.len() as i64,
-                    batch_id,
-                ],
-            )?;
+            if standalone {
+                tx.execute(
+                    "UPDATE import_batches
+                     SET finished_at_utc = ?1,
+                         events_read = ?2,
+                         events_inserted = ?3,
+                         events_skipped = ?4,
+                         warning_count = ?5,
+                         status = 'completed'
+                     WHERE id = ?6",
+                    params![
+                        now,
+                        events.len() as i64,
+                        inserted as i64,
+                        events_skipped as i64,
+                        warnings.len() as i64,
+                        batch_id,
+                    ],
+                )?;
+            } else {
+                tx.execute(
+                    "UPDATE import_batches
+                     SET events_read = events_read + ?1,
+                         events_inserted = events_inserted + ?2,
+                         events_skipped = events_skipped + ?3,
+                         warning_count = warning_count + ?4
+                     WHERE id = ?5",
+                    params![
+                        events.len() as i64,
+                        inserted as i64,
+                        events_skipped as i64,
+                        warnings.len() as i64,
+                        batch_id,
+                    ],
+                )?;
+            }
         }
 
         tx.execute(

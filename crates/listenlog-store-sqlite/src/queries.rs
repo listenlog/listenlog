@@ -130,61 +130,109 @@ impl SqliteStore {
         to_utc: Option<i64>,
         top_n: usize,
     ) -> Result<LibraryStats, StoreError> {
+        let bounded = from_utc.is_some() || to_utc.is_some();
         let from_bound = from_utc.unwrap_or(i64::MIN);
         let to_bound = to_utc.unwrap_or(i64::MAX);
 
-        let raw_events: u64 = self.conn.query_row(
-            "SELECT COUNT(*) FROM raw_events WHERE started_at_utc BETWEEN ?1 AND ?2",
-            params![from_bound, to_bound],
-            |row| row.get::<_, i64>(0),
-        )? as u64;
-
-        let (canonical_listens, earliest_utc, latest_utc): (u64, Option<i64>, Option<i64>) =
+        let (
+            canonical_listens,
+            earliest_utc,
+            latest_utc,
+            total_ms_played,
+            unique_artists,
+            unique_tracks,
+        ): (u64, Option<i64>, Option<i64>, u64, u64, u64) = if bounded {
             self.conn.query_row(
-                "SELECT COUNT(*), MIN(started_at_utc), MAX(started_at_utc)
+                "SELECT COUNT(*), MIN(started_at_utc), MAX(started_at_utc),
+                        COALESCE(SUM(COALESCE(ms_played, 0)), 0),
+                        COUNT(DISTINCT artist_norm),
+                        COUNT(DISTINCT artist_norm || char(31) || track_norm)
                  FROM listens
                  WHERE started_at_utc BETWEEN ?1 AND ?2",
                 params![from_bound, to_bound],
-                |row| Ok((row.get::<_, i64>(0)? as u64, row.get(1)?, row.get(2)?)),
-            )?;
+                |row| {
+                    Ok((
+                        row.get::<_, i64>(0)? as u64,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get::<_, i64>(3)?.max(0) as u64,
+                        row.get::<_, i64>(4)? as u64,
+                        row.get::<_, i64>(5)? as u64,
+                    ))
+                },
+            )?
+        } else {
+            self.conn.query_row(
+                "SELECT COUNT(*), MIN(started_at_utc), MAX(started_at_utc),
+                        COALESCE(SUM(COALESCE(ms_played, 0)), 0),
+                        COUNT(DISTINCT artist_norm),
+                        COUNT(DISTINCT artist_norm || char(31) || track_norm)
+                 FROM listens",
+                [],
+                |row| {
+                    Ok((
+                        row.get::<_, i64>(0)? as u64,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get::<_, i64>(3)?.max(0) as u64,
+                        row.get::<_, i64>(4)? as u64,
+                        row.get::<_, i64>(5)? as u64,
+                    ))
+                },
+            )?
+        };
+
+        let mut by_source: BTreeMap<SourceKind, (u64, u64)> = BTreeMap::new();
+        let mut raw_events = 0u64;
+        {
+            let sql = if bounded {
+                "SELECT source, COUNT(*) FROM raw_events
+                 WHERE started_at_utc BETWEEN ?1 AND ?2
+                 GROUP BY source"
+            } else {
+                "SELECT source, COUNT(*) FROM raw_events GROUP BY source"
+            };
+            let mut stmt = self.conn.prepare(sql)?;
+            let mut rows = if bounded {
+                stmt.query(params![from_bound, to_bound])?
+            } else {
+                stmt.query([])?
+            };
+            while let Some(row) = rows.next()? {
+                let src_str: String = row.get(0)?;
+                let count = row.get::<_, i64>(1)? as u64;
+                let src = SourceKind::from_str(&src_str)?;
+                by_source.entry(src).or_default().0 = count;
+                raw_events += count;
+            }
+        }
+        {
+            let sql = if bounded {
+                "SELECT primary_source, COUNT(*) FROM listens
+                 WHERE started_at_utc BETWEEN ?1 AND ?2
+                 GROUP BY primary_source"
+            } else {
+                "SELECT primary_source, COUNT(*) FROM listens GROUP BY primary_source"
+            };
+            let mut stmt = self.conn.prepare(sql)?;
+            let mut rows = if bounded {
+                stmt.query(params![from_bound, to_bound])?
+            } else {
+                stmt.query([])?
+            };
+            while let Some(row) = rows.next()? {
+                let src_str: String = row.get(0)?;
+                let count = row.get::<_, i64>(1)? as u64;
+                let src = SourceKind::from_str(&src_str)?;
+                by_source.entry(src).or_default().1 = count;
+            }
+        }
 
         let dedupe_ratio = if raw_events == 0 {
             0.0
         } else {
             (raw_events.saturating_sub(canonical_listens)) as f64 / raw_events as f64
         };
-
-        let mut by_source: BTreeMap<SourceKind, (u64, u64)> = BTreeMap::new();
-        {
-            let mut stmt = self.conn.prepare(
-                "SELECT source, COUNT(*) FROM raw_events
-                 WHERE started_at_utc BETWEEN ?1 AND ?2
-                 GROUP BY source",
-            )?;
-            let rows = stmt.query_map(params![from_bound, to_bound], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)? as u64))
-            })?;
-            for r in rows {
-                let (src_str, count) = r?;
-                let src = SourceKind::from_str(&src_str)?;
-                by_source.entry(src).or_default().0 = count;
-            }
-        }
-        {
-            let mut stmt = self.conn.prepare(
-                "SELECT primary_source, COUNT(*) FROM listens
-                 WHERE started_at_utc BETWEEN ?1 AND ?2
-                 GROUP BY primary_source",
-            )?;
-            let rows = stmt.query_map(params![from_bound, to_bound], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)? as u64))
-            })?;
-            for r in rows {
-                let (src_str, count) = r?;
-                let src = SourceKind::from_str(&src_str)?;
-                by_source.entry(src).or_default().1 = count;
-            }
-        }
 
         let sources = by_source
             .into_iter()
@@ -195,16 +243,21 @@ impl SqliteStore {
             })
             .collect();
 
-        let top_artists = self.query_top_artists(from_bound, to_bound, top_n)?;
-        let top_tracks = self.query_top_tracks(from_bound, to_bound, top_n)?;
+        let top_artists = self.query_top_artists(bounded, from_bound, to_bound, top_n)?;
+        let top_tracks = self.query_top_tracks(bounded, from_bound, to_bound, top_n)?;
+        let monthly_coverage = self.query_monthly_coverage(from_utc, to_utc)?;
 
         Ok(LibraryStats {
             raw_events,
             canonical_listens,
             dedupe_ratio,
+            total_ms_played,
+            unique_artists,
+            unique_tracks,
             earliest_utc,
             latest_utc,
             sources,
+            monthly_coverage,
             top_artists,
             top_tracks,
         })
@@ -212,49 +265,79 @@ impl SqliteStore {
 
     fn query_top_artists(
         &self,
+        bounded: bool,
         from_bound: i64,
         to_bound: i64,
         top_n: usize,
     ) -> Result<Vec<RankedCount>, StoreError> {
-        let mut stmt = self.conn.prepare(
-            "SELECT MIN(artist), COUNT(*) AS c
+        let sql = if bounded {
+            "SELECT MIN(artist), COUNT(*) AS c, COALESCE(SUM(COALESCE(ms_played, 0)), 0)
              FROM listens
              WHERE started_at_utc BETWEEN ?1 AND ?2
              GROUP BY artist_norm
              ORDER BY c DESC, MIN(artist) ASC
-             LIMIT ?3",
-        )?;
-        let rows = stmt.query_map(params![from_bound, to_bound, top_n as i64], |row| {
-            Ok(RankedCount {
+             LIMIT ?3"
+        } else {
+            "SELECT MIN(artist), COUNT(*) AS c, COALESCE(SUM(COALESCE(ms_played, 0)), 0)
+             FROM listens
+             GROUP BY artist_norm
+             ORDER BY c DESC, MIN(artist) ASC
+             LIMIT ?1"
+        };
+        let mut stmt = self.conn.prepare(sql)?;
+        let mut rows = if bounded {
+            stmt.query(params![from_bound, to_bound, top_n as i64])?
+        } else {
+            stmt.query(params![top_n as i64])?
+        };
+        let mut out = Vec::new();
+        while let Some(row) = rows.next()? {
+            out.push(RankedCount {
                 label: row.get(0)?,
                 secondary: None,
                 play_count: row.get::<_, i64>(1)? as u64,
-            })
-        })?;
-        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+                total_ms: row.get::<_, i64>(2)?.max(0) as u64,
+            });
+        }
+        Ok(out)
     }
 
     fn query_top_tracks(
         &self,
+        bounded: bool,
         from_bound: i64,
         to_bound: i64,
         top_n: usize,
     ) -> Result<Vec<RankedCount>, StoreError> {
-        let mut stmt = self.conn.prepare(
-            "SELECT MIN(track), MIN(artist), COUNT(*) AS c
+        let sql = if bounded {
+            "SELECT MIN(track), MIN(artist), COUNT(*) AS c, COALESCE(SUM(COALESCE(ms_played, 0)), 0)
              FROM listens
              WHERE started_at_utc BETWEEN ?1 AND ?2
              GROUP BY artist_norm, track_norm
              ORDER BY c DESC, MIN(track) ASC
-             LIMIT ?3",
-        )?;
-        let rows = stmt.query_map(params![from_bound, to_bound, top_n as i64], |row| {
-            Ok(RankedCount {
+             LIMIT ?3"
+        } else {
+            "SELECT MIN(track), MIN(artist), COUNT(*) AS c, COALESCE(SUM(COALESCE(ms_played, 0)), 0)
+             FROM listens
+             GROUP BY artist_norm, track_norm
+             ORDER BY c DESC, MIN(track) ASC
+             LIMIT ?1"
+        };
+        let mut stmt = self.conn.prepare(sql)?;
+        let mut rows = if bounded {
+            stmt.query(params![from_bound, to_bound, top_n as i64])?
+        } else {
+            stmt.query(params![top_n as i64])?
+        };
+        let mut out = Vec::new();
+        while let Some(row) = rows.next()? {
+            out.push(RankedCount {
                 label: row.get(0)?,
                 secondary: Some(row.get(1)?),
                 play_count: row.get::<_, i64>(2)? as u64,
-            })
-        })?;
-        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+                total_ms: row.get::<_, i64>(3)?.max(0) as u64,
+            });
+        }
+        Ok(out)
     }
 }

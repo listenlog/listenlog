@@ -132,6 +132,8 @@ impl SqliteStore {
             processed: events_read,
         });
 
+        let earliest_utc = events.iter().map(|e| e.started_at_utc).min();
+        let latest_utc = events.iter().map(|e| e.started_at_utc).max();
         Ok(ImportBatchReport {
             batch_id: Some(batch_id),
             source: Some(source),
@@ -143,6 +145,8 @@ impl SqliteStore {
             warnings: warnings.iter().take(MAX_REPORT_WARNINGS).cloned().collect(),
             status: "completed".to_string(),
             error: None,
+            earliest_utc,
+            latest_utc,
         })
     }
 
@@ -178,6 +182,8 @@ impl SqliteStore {
             warnings: Vec::new(),
             status: "failed".to_string(),
             error: Some(error_msg.to_string()),
+            earliest_utc: None,
+            latest_utc: None,
         })
     }
 }

@@ -2,25 +2,35 @@
 
 //! SQLite WAL persistence, schema migrations, and canonical deduplication transactions for ListenLog.
 
+mod cursor;
 mod dedupe;
 mod error;
+mod export_preview;
 mod import;
+mod import_chunked;
+mod insights;
+mod insights_calc;
 mod migrate;
 mod overrides;
 mod phase1b;
 mod queries;
 mod query_agg;
+mod server_ops;
+mod server_queries;
 
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use listenlog_core::DedupeConfig;
-use rusqlite::{Connection, TransactionBehavior};
+use rusqlite::{Connection, OpenFlags, TransactionBehavior};
 
+pub use cursor::{KeysetCursor, ListenSortOrder};
 pub use error::StoreError;
 pub use import::{MAX_REPORT_WARNINGS, MAX_STORED_WARNINGS_PER_BATCH};
-pub use migrate::CURRENT_SCHEMA_VERSION;
+pub use migrate::{CURRENT_SCHEMA_VERSION, ConnectionProfile};
 pub use phase1b::{ListenQueryFilter, SyncStateRow};
+pub use server_ops::StoredSyncState;
+pub use server_queries::ListenPageFilter;
 
 /// Synchronous `rusqlite` store backed by a single WAL-mode SQLite database.
 pub struct SqliteStore {
@@ -28,24 +38,39 @@ pub struct SqliteStore {
 }
 
 impl SqliteStore {
-    /// Opens (or creates) a SQLite database at `path`, creating parent directories as needed,
-    /// applying WAL pragmas, and running forward-only `PRAGMA user_version` migrations.
+    /// Opens (or creates) a SQLite database at `path` using the CLI bulk profile.
     pub fn open(path: &Path) -> Result<Self, StoreError> {
+        Self::open_with_profile(path, ConnectionProfile::CliBulk)
+    }
+
+    /// Opens (or creates) a SQLite database at `path` with an explicit `ConnectionProfile`.
+    pub fn open_with_profile(path: &Path, profile: ConnectionProfile) -> Result<Self, StoreError> {
         if let Some(parent) = path.parent()
             && !parent.as_os_str().is_empty()
         {
             std::fs::create_dir_all(parent)?;
         }
         let mut conn = Connection::open(path)?;
-        migrate::apply_pragmas(&conn)?;
+        migrate::apply_pragmas(&conn, profile)?;
         migrate::run_migrations(&mut conn)?;
+        Ok(Self { conn })
+    }
+
+    /// Opens an existing SQLite database strictly read-only (`SQLITE_OPEN_READ_ONLY`,
+    /// `PRAGMA query_only = ON`, `ConnectionProfile::ServerReader`) without mutating pragmas
+    /// or running migrations. Caller must ensure the writer has already migrated the DB.
+    pub fn open_read_only(path: &Path) -> Result<Self, StoreError> {
+        let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let conn = Connection::open_with_flags(path, flags)?;
+        migrate::apply_pragmas(&conn, ConnectionProfile::ServerReader)?;
+        migrate::check_schema_version_read_only(&conn)?;
         Ok(Self { conn })
     }
 
     /// Opens an in-memory SQLite database with full pragmas and schema migrations applied.
     pub fn open_in_memory() -> Result<Self, StoreError> {
         let mut conn = Connection::open_in_memory()?;
-        migrate::apply_pragmas(&conn)?;
+        migrate::apply_pragmas(&conn, ConnectionProfile::CliBulk)?;
         migrate::run_migrations(&mut conn)?;
         Ok(Self { conn })
     }
@@ -163,3 +188,5 @@ pub(crate) fn now_utc_secs() -> i64 {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_phase3a;

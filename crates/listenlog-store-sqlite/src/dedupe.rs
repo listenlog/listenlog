@@ -144,6 +144,8 @@ impl SqliteStore {
             canonical_listens: output.listens.len() as u64,
             duplicates_merged: output.duplicates_merged,
             samples: output.samples,
+            reason_counts: output.reason_counts,
+            delta_histogram: output.delta_histogram,
         })
     }
 
