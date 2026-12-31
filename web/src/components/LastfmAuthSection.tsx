@@ -2,17 +2,21 @@ import { useState } from "react";
 import { api } from "../api/client";
 
 interface LastfmAuthSectionProps {
+  connectionId: string;
+  label: string;
   apiKey: string;
   apiSecret: string;
   sessionKey: string;
   onApiKeyChange: (val: string) => void;
   onApiSecretChange: (val: string) => void;
   onSessionKeyChange: (val: string) => void;
-  onAuthorized: (account: string) => void;
+  onAuthorized: (connectionId: string, username: string) => void;
   inputCls: string;
 }
 
 export function LastfmAuthSection({
+  connectionId,
+  label,
   apiKey,
   apiSecret,
   sessionKey,
@@ -23,6 +27,7 @@ export function LastfmAuthSection({
   inputCls,
 }: LastfmAuthSectionProps) {
   const [pendingToken, setPendingToken] = useState<string | null>(null);
+  const [activeConnId, setActiveConnId] = useState<string>(connectionId);
   const [authorizeUrl, setAuthorizeUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState<"start" | "finish" | null>(null);
   const [copied, setCopied] = useState(false);
@@ -35,9 +40,12 @@ export function LastfmAuthSection({
     setBusy("start");
     try {
       const res = await api.startLastfmAuth({
+        connection_id: connectionId,
+        label: label.trim() || null,
         api_key: apiKey.trim() || null,
         api_secret: apiSecret.trim() || null,
       });
+      setActiveConnId(res.connection_id);
       setPendingToken(res.token);
       setAuthorizeUrl(res.authorize_url);
       window.open(res.authorize_url, "_blank", "noopener,noreferrer");
@@ -53,11 +61,14 @@ export function LastfmAuthSection({
     setAuthError(null);
     setBusy("finish");
     try {
-      const res = await api.finishLastfmAuth({ token: pendingToken });
+      const res = await api.finishLastfmAuth({
+        connection_id: activeConnId,
+        token: pendingToken,
+      });
       setPendingToken(null);
       setAuthorizeUrl(null);
       setAuthorizedAccount(res.username);
-      onAuthorized(res.username);
+      onAuthorized(res.connection_id, res.username);
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : "Authorization not completed yet");
     } finally {
@@ -79,7 +90,7 @@ export function LastfmAuthSection({
   return (
     <div className="flex flex-col gap-3">
       <label className="flex flex-col gap-1 text-xs text-muted">
-        API Key (leave blank to keep existing)
+        API Key (leave blank to keep existing / .env)
         <input
           type="password"
           className={inputCls}
@@ -115,7 +126,7 @@ export function LastfmAuthSection({
         </div>
         <p className="text-xs text-muted m-0">
           Required for private listening histories. Saves your API Key, Secret, and Session Key
-          directly to this server.
+          directly to this connection.
         </p>
 
         {pendingToken && authorizeUrl && (

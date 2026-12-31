@@ -4,4 +4,4 @@ import type { SourceKind } from "./SourceKind";
 /**
  * Write-only request body for `PUT /api/v1/sync/credentials`.
  */
-export type SyncCredentialsUpdate = { source: SourceKind, account: string | null, base_url: string | null, api_key: string | null, api_secret: string | null, session_key: string | null, token: string | null, };
+export type SyncCredentialsUpdate = { connection_id: string | null, source: SourceKind, label: string | null, account: string | null, base_url: string | null, api_key: string | null, api_secret: string | null, session_key: string | null, token: string | null, };

@@ -201,7 +201,9 @@ fn credentials_store_enforces_koito_url_validation_and_partial_updates() {
     assert!(validate_koito_base_url("https://koito.lan:4110").is_ok());
 
     let bad_lb = SyncCredentialsUpdate {
+        connection_id: None,
         source: SourceKind::Listenbrainz,
+        label: None,
         account: Some("alice".into()),
         base_url: Some("https://evil.example".into()),
         api_key: None,
@@ -212,7 +214,9 @@ fn credentials_store_enforces_koito_url_validation_and_partial_updates() {
     assert!(store.update(&bad_lb).is_err());
 
     let ok_koito = SyncCredentialsUpdate {
+        connection_id: None,
         source: SourceKind::Koito,
+        label: Some("Home".into()),
         account: Some("colin".into()),
         base_url: Some("https://koito.lan".into()),
         api_key: None,
@@ -224,7 +228,9 @@ fn credentials_store_enforces_koito_url_validation_and_partial_updates() {
 
     // Partial update preserves base_url and clears token with empty string.
     let clear_tok = SyncCredentialsUpdate {
+        connection_id: None,
         source: SourceKind::Koito,
+        label: None,
         account: None,
         base_url: None,
         api_key: None,
@@ -234,6 +240,40 @@ fn credentials_store_enforces_koito_url_validation_and_partial_updates() {
     };
     store.update(&clear_tok).expect("clear token");
     let loaded = store.load_effective().expect("load");
-    assert_eq!(loaded.koito.base_url.as_deref(), Some("https://koito.lan"));
-    assert!(loaded.koito.token.is_none());
+    let koito = loaded
+        .find_by_source(SourceKind::Koito)
+        .expect("koito conn");
+    assert_eq!(koito.base_url.as_deref(), Some("https://koito.lan"));
+    assert!(koito.token.is_none());
+
+    // Second Koito instance coexists independently and can be deleted cleanly.
+    let second_koito = SyncCredentialsUpdate {
+        connection_id: Some("koito-vps".into()),
+        source: SourceKind::Koito,
+        label: Some("VPS".into()),
+        account: Some("colin".into()),
+        base_url: Some("https://vps.example.com".into()),
+        api_key: None,
+        api_secret: None,
+        session_key: None,
+        token: Some("tok2".into()),
+    };
+    store.upsert_connection(&second_koito).expect("save vps");
+    assert_eq!(
+        store
+            .load_effective()
+            .expect("load2")
+            .effective_connections()
+            .len(),
+        2
+    );
+    assert!(store.delete_connection("koito-vps").expect("delete vps"));
+    assert_eq!(
+        store
+            .load_effective()
+            .expect("load3")
+            .effective_connections()
+            .len(),
+        1
+    );
 }

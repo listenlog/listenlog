@@ -3,4 +3,4 @@
 /**
  * Response body for `POST /api/v1/sync/lastfm/auth/finish` (session key is stored server-side only).
  */
-export type LastfmAuthFinishResponse = { username: string, };
+export type LastfmAuthFinishResponse = { connection_id: string, username: string, };

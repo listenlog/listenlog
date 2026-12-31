@@ -142,6 +142,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/sync/status", get(routes_sync::get_sync_status))
         .route("/sync/credentials", put(routes_sync::put_sync_credentials))
         .route(
+            "/sync/connections/{id}",
+            delete(routes_sync::delete_sync_connection),
+        )
+        .route(
             "/sync/lastfm/auth/start",
             post(routes_lastfm_auth::post_lastfm_auth_start),
         )

@@ -2,6 +2,6 @@
 import type { SourceKind } from "./SourceKind";
 
 /**
- * Per-source remote sync status card returned by `GET /api/v1/sync/status`.
+ * Per-connection remote sync status card returned by `GET /api/v1/sync/status`.
  */
-export type SyncStatusEntry = { source: SourceKind, account?: string | null, base_url?: string | null, configured: boolean, forward_cursor_ts_utc?: number | null, backfill_complete: boolean, updated_at_utc?: number | null, };
+export type SyncStatusEntry = { id: string, source: SourceKind, label?: string | null, account?: string | null, base_url?: string | null, configured: boolean, forward_cursor_ts_utc?: number | null, backfill_complete: boolean, updated_at_utc?: number | null, };

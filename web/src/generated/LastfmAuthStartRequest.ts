@@ -3,4 +3,4 @@
 /**
  * Request body for `POST /api/v1/sync/lastfm/auth/start`.
  */
-export type LastfmAuthStartRequest = { api_key: string | null, api_secret: string | null, };
+export type LastfmAuthStartRequest = { connection_id: string | null, label: string | null, api_key: string | null, api_secret: string | null, };

@@ -10,8 +10,8 @@ use listenlog_core::dto::{
 };
 use listenlog_core::{ProgressSink, SourceKind};
 use listenlog_io::{
-    DEFAULT_LASTFM_BASE_URL, DEFAULT_LISTENBRAINZ_BASE_URL, IoError, SyncCursor, SyncOptions,
-    SyncService, run_sync,
+    ConnectionCredentials, DEFAULT_LASTFM_BASE_URL, DEFAULT_LISTENBRAINZ_BASE_URL, IoError,
+    SyncCursor, SyncOptions, SyncService, run_sync,
 };
 use listenlog_store_sqlite::SyncStateRow;
 
@@ -19,7 +19,7 @@ use crate::AppState;
 use crate::error::ServerError;
 use crate::jobs::JobProgressSink;
 
-/// `GET /api/v1/sync/status` — returns per-source cursor & configured status (never raw secrets).
+/// `GET /api/v1/sync/status` — returns per-connection cursor & configured status (never raw secrets).
 pub async fn get_sync_status(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<Vec<SyncStatusEntry>>, ServerError> {
@@ -29,68 +29,59 @@ pub async fn get_sync_status(
         .run(|store| store.list_sync_states())
         .await?;
 
-    let entries = [
-        SourceKind::Lastfm,
-        SourceKind::Listenbrainz,
-        SourceKind::Koito,
-    ]
-    .into_iter()
-    .map(|src| {
-        let latest = rows.iter().find(|r| r.source == src);
-        let (account, base_url, configured) = match src {
-            SourceKind::Lastfm => {
-                let acct = creds
-                    .lastfm
-                    .account
-                    .clone()
-                    .or_else(|| latest.map(|r| r.account.clone()));
-                let ready = creds.lastfm.api_key.is_some() && acct.is_some();
-                (acct, None, ready)
+    let entries = creds
+        .effective_connections()
+        .into_iter()
+        .map(|conn| {
+            let key = conn.sync_account_key();
+            let latest = rows.iter().find(|r| {
+                r.source == conn.source
+                    && (key.as_deref() == Some(r.account.as_str())
+                        || conn.account.as_deref() == Some(r.account.as_str()))
+            });
+            SyncStatusEntry {
+                id: conn.id.clone(),
+                source: conn.source,
+                label: conn.label.clone(),
+                account: conn.account.clone(),
+                base_url: conn.base_url.clone(),
+                configured: conn.is_configured(),
+                forward_cursor_ts_utc: latest.and_then(|r| r.state.forward_cursor_ts_utc),
+                backfill_complete: latest.is_some_and(|r| r.state.backfill_complete),
+                updated_at_utc: latest.map(|r| r.updated_at_utc),
             }
-            SourceKind::Listenbrainz => {
-                let acct = creds
-                    .listenbrainz
-                    .account
-                    .clone()
-                    .or_else(|| latest.map(|r| r.account.clone()));
-                let ready = acct.is_some();
-                (acct, None, ready)
-            }
-            SourceKind::Koito => {
-                let acct = creds
-                    .koito
-                    .account
-                    .clone()
-                    .or_else(|| latest.map(|r| r.account.clone()));
-                let ready = creds.koito.base_url.is_some() && acct.is_some();
-                (acct, creds.koito.base_url.clone(), ready)
-            }
-            _ => (None, None, false),
-        };
-        SyncStatusEntry {
-            source: src,
-            account,
-            base_url,
-            configured,
-            forward_cursor_ts_utc: latest.and_then(|r| r.state.forward_cursor_ts_utc),
-            backfill_complete: latest.is_some_and(|r| r.state.backfill_complete),
-            updated_at_utc: latest.map(|r| r.updated_at_utc),
-        }
-    })
-    .collect();
+        })
+        .collect();
 
     Ok(Json(entries))
 }
 
-/// `PUT /api/v1/sync/credentials` — write-only update to sibling `0600` `credentials.toml`.
+/// `PUT /api/v1/sync/credentials` — write-only upsert to sibling `0600` `credentials.toml`.
 pub async fn put_sync_credentials(
     State(state): State<Arc<AppState>>,
     Json(payload): Json<SyncCredentialsUpdate>,
 ) -> Result<StatusCode, ServerError> {
     state
         .credentials
-        .update(&payload)
+        .upsert_connection(&payload)
         .map_err(|err| ServerError::BadRequest(err.to_string()))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `DELETE /api/v1/sync/connections/:id` — removes a saved connection from `credentials.toml`.
+pub async fn delete_sync_connection(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ServerError> {
+    let removed = state
+        .credentials
+        .delete_connection(&id)
+        .map_err(|err| ServerError::Internal(err.to_string()))?;
+    if !removed {
+        return Err(ServerError::NotFound(format!(
+            "connection '{id}' not found"
+        )));
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -111,26 +102,30 @@ pub async fn post_sync_source(
     }
     let req = body.map(|b| b.0).unwrap_or_default();
     let creds = state.credentials.load_effective()?;
-    let saved_account = state
-        .read_pool
-        .run(move |store| {
-            let rows = store.list_sync_states()?;
-            Ok(rows
-                .into_iter()
-                .find(|r| r.source == source)
-                .map(|r| r.account))
-        })
-        .await?;
-    let effective_account = req
-        .account
-        .as_deref()
-        .filter(|s| !s.trim().is_empty())
-        .or(saved_account.as_deref());
-    let service = build_sync_service(source, &creds, effective_account)?;
+    let conn = if let Some(ref cid) = req.connection_id {
+        let found = creds.find_connection(cid).ok_or_else(|| {
+            ServerError::NotFound(format!("connection '{cid}' is not configured"))
+        })?;
+        if found.source != source {
+            return Err(ServerError::BadRequest(format!(
+                "connection '{cid}' belongs to '{}', not '{source}'",
+                found.source
+            )));
+        }
+        found
+    } else {
+        creds.find_by_source(source).ok_or_else(|| {
+            ServerError::BadRequest(format!("no '{source}' connection is configured"))
+        })?
+    };
 
-    if !state.jobs.try_acquire_sync(source) {
+    let account_override = req.account.as_deref().filter(|s| !s.trim().is_empty());
+    let service = build_sync_service(&conn, account_override)?;
+    let sync_lock_key = format!("{}:{}", service.source_kind(), service.account_key());
+
+    if !state.jobs.try_acquire_sync(&sync_lock_key) {
         return Err(ServerError::Conflict(format!(
-            "sync for '{source}' is already running"
+            "sync for '{sync_lock_key}' is already running"
         )));
     }
 
@@ -158,7 +153,7 @@ pub async fn post_sync_source(
             Ok(summary) => sink.emit(ProgressEvent::JobCompleted { summary }),
             Err(err) => sink.emit(ProgressEvent::JobFailed { error: err }),
         }
-        state_bg.jobs.release_sync(source);
+        state_bg.jobs.release_sync(&sync_lock_key);
     });
 
     Ok((
@@ -168,18 +163,17 @@ pub async fn post_sync_source(
 }
 
 fn build_sync_service(
-    source: SourceKind,
-    creds: &listenlog_io::CredentialsFile,
+    conn: &ConnectionCredentials,
     account_override: Option<&str>,
 ) -> Result<SyncService, ServerError> {
-    match source {
+    match conn.source {
         SourceKind::Lastfm => {
-            let api_key = creds.lastfm.api_key.clone().ok_or_else(|| {
+            let api_key = conn.api_key.clone().ok_or_else(|| {
                 ServerError::BadRequest("Last.fm api_key is not configured".to_string())
             })?;
             let user = account_override
                 .map(String::from)
-                .or_else(|| creds.lastfm.account.clone())
+                .or_else(|| conn.account.clone())
                 .ok_or_else(|| {
                     ServerError::BadRequest(
                         "Last.fm account username is not configured".to_string(),
@@ -188,15 +182,15 @@ fn build_sync_service(
             Ok(SyncService::Lastfm {
                 user,
                 api_key,
-                api_secret: creds.lastfm.api_secret.clone(),
-                session_key: creds.lastfm.session_key.clone(),
+                api_secret: conn.api_secret.clone(),
+                session_key: conn.session_key.clone(),
                 base_url: DEFAULT_LASTFM_BASE_URL.to_string(),
             })
         }
         SourceKind::Listenbrainz => {
             let user = account_override
                 .map(String::from)
-                .or_else(|| creds.listenbrainz.account.clone())
+                .or_else(|| conn.account.clone())
                 .ok_or_else(|| {
                     ServerError::BadRequest(
                         "ListenBrainz account username is not configured".to_string(),
@@ -204,23 +198,23 @@ fn build_sync_service(
                 })?;
             Ok(SyncService::Listenbrainz {
                 user,
-                token: creds.listenbrainz.token.clone(),
+                token: conn.token.clone(),
                 base_url: DEFAULT_LISTENBRAINZ_BASE_URL.to_string(),
             })
         }
         SourceKind::Koito => {
-            let base_url = creds.koito.base_url.clone().ok_or_else(|| {
+            let base_url = conn.base_url.clone().ok_or_else(|| {
                 ServerError::BadRequest("Koito base_url is not configured".to_string())
             })?;
             let user = account_override
                 .map(String::from)
-                .or_else(|| creds.koito.account.clone())
+                .or_else(|| conn.account.clone())
                 .ok_or_else(|| {
                     ServerError::BadRequest("Koito account username is not configured".to_string())
                 })?;
             Ok(SyncService::Koito {
                 user,
-                token: creds.koito.token.clone(),
+                token: conn.token.clone(),
                 base_url,
             })
         }

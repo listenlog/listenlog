@@ -1,47 +1,18 @@
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use http::Uri;
 use listenlog_core::SourceKind;
 use listenlog_core::dto::SyncCredentialsUpdate;
-use serde::{Deserialize, Serialize};
 
+pub use crate::credentials_model::{
+    ConnectionCredentials, CredentialsFile, KoitoCredentials, LastfmCredentials,
+    ListenbrainzCredentials,
+};
+use crate::credentials_validate::{apply_env_overrides, apply_opt};
+pub use crate::credentials_validate::{default_connection_id, validate_koito_base_url};
 use crate::error::IoError;
-
-#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LastfmCredentials {
-    pub account: Option<String>,
-    pub api_key: Option<String>,
-    pub api_secret: Option<String>,
-    pub session_key: Option<String>,
-}
-
-#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ListenbrainzCredentials {
-    pub account: Option<String>,
-    pub token: Option<String>,
-}
-
-#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct KoitoCredentials {
-    pub account: Option<String>,
-    pub base_url: Option<String>,
-    pub token: Option<String>,
-}
-
-/// On-disk schema for `<db_dir>/credentials.toml` (`0600`, never stored in SQLite).
-#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CredentialsFile {
-    #[serde(default)]
-    pub lastfm: LastfmCredentials,
-    #[serde(default)]
-    pub listenbrainz: ListenbrainzCredentials,
-    #[serde(default)]
-    pub koito: KoitoCredentials,
-}
 
 /// Thread-safe manager for sibling `0600` `<db_dir>/credentials.toml`.
 pub struct CredentialsStore {
@@ -78,9 +49,8 @@ impl CredentialsStore {
         Ok(creds)
     }
 
-    /// Applies a partial `SyncCredentialsUpdate` (`None` preserves, `Some("")` clears)
-    /// and persists atomically with `0o600` permissions at creation.
-    pub fn update(&self, upd: &SyncCredentialsUpdate) -> Result<(), IoError> {
+    /// Upserts a named connection (or migrates the legacy default section) and persists `0o600`.
+    pub fn upsert_connection(&self, upd: &SyncCredentialsUpdate) -> Result<String, IoError> {
         if !matches!(
             upd.source,
             SourceKind::Lastfm | SourceKind::Listenbrainz | SourceKind::Koito
@@ -101,30 +71,79 @@ impl CredentialsStore {
             validate_koito_base_url(raw_url)?;
         }
 
+        let target_id = upd
+            .connection_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .unwrap_or_else(|| default_connection_id(upd.source));
+
         let _guard = self
             .lock
             .lock()
             .map_err(|_| IoError::Api("credentials lock poisoned".to_string()))?;
         let mut creds = self.read_disk_locked()?;
-        match upd.source {
-            SourceKind::Lastfm => {
-                apply_opt(&mut creds.lastfm.account, &upd.account);
-                apply_opt(&mut creds.lastfm.api_key, &upd.api_key);
-                apply_opt(&mut creds.lastfm.api_secret, &upd.api_secret);
-                apply_opt(&mut creds.lastfm.session_key, &upd.session_key);
-            }
-            SourceKind::Listenbrainz => {
-                apply_opt(&mut creds.listenbrainz.account, &upd.account);
-                apply_opt(&mut creds.listenbrainz.token, &upd.token);
-            }
-            SourceKind::Koito => {
-                apply_opt(&mut creds.koito.account, &upd.account);
-                apply_opt(&mut creds.koito.base_url, &upd.base_url);
-                apply_opt(&mut creds.koito.token, &upd.token);
-            }
-            _ => {}
+
+        if !creds.connections.iter().any(|c| c.id == target_id) {
+            let seed = if target_id == default_connection_id(upd.source) {
+                let legacy = creds.legacy_as_connection(upd.source);
+                creds.clear_legacy(upd.source);
+                legacy
+                    .unwrap_or_else(|| ConnectionCredentials::empty(target_id.clone(), upd.source))
+            } else {
+                ConnectionCredentials::empty(target_id.clone(), upd.source)
+            };
+            creds.connections.push(seed);
         }
-        self.write_disk_atomic_locked(&creds)
+
+        if let Some(conn) = creds.connections.iter_mut().find(|c| c.id == target_id) {
+            conn.source = upd.source;
+            apply_opt(&mut conn.label, &upd.label);
+            apply_opt(&mut conn.account, &upd.account);
+            if upd.source == SourceKind::Koito {
+                apply_opt(&mut conn.base_url, &upd.base_url);
+            }
+            if upd.source == SourceKind::Lastfm {
+                apply_opt(&mut conn.api_key, &upd.api_key);
+                apply_opt(&mut conn.api_secret, &upd.api_secret);
+                apply_opt(&mut conn.session_key, &upd.session_key);
+            } else {
+                apply_opt(&mut conn.token, &upd.token);
+            }
+        }
+        self.write_disk_atomic_locked(&creds)?;
+        Ok(target_id)
+    }
+
+    /// Applies a partial `SyncCredentialsUpdate` and persists atomically with `0o600`.
+    pub fn update(&self, upd: &SyncCredentialsUpdate) -> Result<(), IoError> {
+        self.upsert_connection(upd).map(|_| ())
+    }
+
+    /// Deletes a saved connection by ID (and clears matching legacy section if applicable).
+    pub fn delete_connection(&self, id: &str) -> Result<bool, IoError> {
+        let _guard = self
+            .lock
+            .lock()
+            .map_err(|_| IoError::Api("credentials lock poisoned".to_string()))?;
+        let mut creds = self.read_disk_locked()?;
+        let before = creds.connections.len();
+        creds.connections.retain(|c| c.id != id);
+        let mut removed = creds.connections.len() != before;
+        for src in [
+            SourceKind::Lastfm,
+            SourceKind::Listenbrainz,
+            SourceKind::Koito,
+        ] {
+            if id == default_connection_id(src) && creds.clear_legacy(src) {
+                removed = true;
+            }
+        }
+        if removed {
+            self.write_disk_atomic_locked(&creds)?;
+        }
+        Ok(removed)
     }
 
     fn read_disk_locked(&self) -> Result<CredentialsFile, IoError> {
@@ -161,95 +180,5 @@ impl CredentialsStore {
         drop(file);
         fs::rename(&tmp_path, &self.path)?;
         Ok(())
-    }
-}
-
-/// Validates a Koito `base_url`: requires `http://` or `https://` and blocks cloud metadata /
-/// link-local targets (`169.254.0.0/16`, `fe80::/10`, `fd00:ec2::254`).
-pub fn validate_koito_base_url(raw: &str) -> Result<(), IoError> {
-    let uri: Uri = raw
-        .trim()
-        .parse()
-        .map_err(|_| IoError::Api(format!("invalid koito base_url: '{raw}'")))?;
-    let scheme = uri.scheme_str().unwrap_or("");
-    if scheme != "http" && scheme != "https" {
-        return Err(IoError::Api(
-            "koito base_url must use http:// or https://".to_string(),
-        ));
-    }
-    let host = uri
-        .host()
-        .ok_or_else(|| IoError::Api("koito base_url missing host".to_string()))?;
-    let host_unbracketed = host.trim_start_matches('[').trim_end_matches(']');
-    if host_unbracketed.eq_ignore_ascii_case("metadata.google.internal") {
-        return Err(IoError::Api(
-            "koito base_url cannot target cloud metadata host".to_string(),
-        ));
-    }
-    if let Ok(ip) = host_unbracketed.parse::<IpAddr>() {
-        let blocked = match ip {
-            IpAddr::V4(v4) => v4.is_link_local(),
-            IpAddr::V6(v6) => {
-                let segs = v6.segments();
-                let is_link_local = (segs[0] & 0xffc0) == 0xfe80;
-                let is_aws_imds = v6.to_string().eq_ignore_ascii_case("fd00:ec2::254");
-                let is_v4_mapped_ll = v6.to_ipv4_mapped().is_some_and(|v4| v4.is_link_local());
-                is_link_local || is_aws_imds || is_v4_mapped_ll
-            }
-        };
-        if blocked {
-            return Err(IoError::Api(
-                "koito base_url cannot target link-local or cloud metadata IP".to_string(),
-            ));
-        }
-    }
-    Ok(())
-}
-
-fn apply_opt(slot: &mut Option<String>, incoming: &Option<String>) {
-    if let Some(val) = incoming {
-        let trimmed = val.trim();
-        if trimmed.is_empty() {
-            *slot = None;
-        } else {
-            *slot = Some(trimmed.to_string());
-        }
-    }
-}
-
-fn env_non_empty(name: &str) -> Option<String> {
-    std::env::var(name)
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-}
-
-fn apply_env_overrides(creds: &mut CredentialsFile) {
-    if let Some(v) = env_non_empty("LASTFM_USER") {
-        creds.lastfm.account = Some(v);
-    }
-    if let Some(v) = env_non_empty("LASTFM_API_KEY") {
-        creds.lastfm.api_key = Some(v);
-    }
-    if let Some(v) = env_non_empty("LASTFM_API_SECRET") {
-        creds.lastfm.api_secret = Some(v);
-    }
-    if let Some(v) = env_non_empty("LASTFM_SESSION_KEY") {
-        creds.lastfm.session_key = Some(v);
-    }
-    if let Some(v) = env_non_empty("LISTENBRAINZ_USER") {
-        creds.listenbrainz.account = Some(v);
-    }
-    if let Some(v) = env_non_empty("LISTENBRAINZ_TOKEN") {
-        creds.listenbrainz.token = Some(v);
-    }
-    if let Some(v) = env_non_empty("KOITO_USER") {
-        creds.koito.account = Some(v);
-    }
-    if let Some(v) = env_non_empty("KOITO_BASE_URL") {
-        creds.koito.base_url = Some(v);
-    }
-    if let Some(v) = env_non_empty("KOITO_TOKEN") {
-        creds.koito.token = Some(v);
     }
 }

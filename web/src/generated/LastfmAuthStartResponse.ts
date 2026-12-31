@@ -3,4 +3,4 @@
 /**
  * Response body for `POST /api/v1/sync/lastfm/auth/start`.
  */
-export type LastfmAuthStartResponse = { token: string, authorize_url: string, };
+export type LastfmAuthStartResponse = { connection_id: string, token: string, authorize_url: string, };

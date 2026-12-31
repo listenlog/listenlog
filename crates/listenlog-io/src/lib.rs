@@ -3,13 +3,18 @@
 //! Multi-ZIP discovery, source auto-detection, atomic archive writers, and remote API sync for ListenLog.
 
 pub mod credentials;
+mod credentials_model;
+mod credentials_validate;
 pub mod detect;
 pub mod discover;
 pub mod error;
 pub mod export;
 pub mod sync;
 
-pub use credentials::{CredentialsFile, CredentialsStore, validate_koito_base_url};
+pub use credentials::{
+    ConnectionCredentials, CredentialsFile, CredentialsStore, default_connection_id,
+    validate_koito_base_url,
+};
 pub use detect::SourceHint;
 pub use discover::{ParsedFileBatch, discover_input_files, parse_input_path};
 pub use error::IoError;

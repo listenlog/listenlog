@@ -162,13 +162,13 @@ Canonical exported types:
   - `ListensPage { items: Vec<ListenListItem>, next_cursor?: String, has_more: bool }`
   - `JobAccepted { job_id: String }`
   - `JobStatusResponse { job_id: String, kind: "import" | "sync" | "export", status: "running" | "completed" | "failed", progress?: ProgressEvent, error?: String }`
-  - `SyncStatusEntry { source: SourceKind, account?: String, base_url?: String, configured: bool, forward_cursor_ts_utc?: i64, backfill_complete: bool, updated_at_utc?: i64 }`
-  - `SyncCredentialsUpdate { source: SourceKind, account?: String, base_url?: String /* koito only */, api_key?: String, api_secret?: String, session_key?: String, token?: String }` *(write-only; `None` preserves existing value, `Some("")` clears)*
-  - `LastfmAuthStartRequest { api_key?: String, api_secret?: String }` *(saves non-empty values before requesting a Last.fm auth token)*
-  - `LastfmAuthStartResponse { token: String, authorize_url: String }`
-  - `LastfmAuthFinishRequest { token: String }`
-  - `LastfmAuthFinishResponse { username: String }` *(raw `session_key` is saved server-side and never returned)*
-  - `SyncTriggerRequest { account?: String, full?: bool, no_dedupe?: bool }` *(never accepts `base_url`)*
+  - `SyncStatusEntry { id: String, source: SourceKind, label?: String, account?: String, base_url?: String, configured: bool, forward_cursor_ts_utc?: i64, backfill_complete: bool, updated_at_utc?: i64 }`
+  - `SyncCredentialsUpdate { connection_id?: String, source: SourceKind, label?: String, account?: String, base_url?: String /* koito only */, api_key?: String, api_secret?: String, session_key?: String, token?: String }` *(write-only; `None` preserves existing value, `Some("")` clears)*
+  - `LastfmAuthStartRequest { connection_id?: String, label?: String, api_key?: String, api_secret?: String }` *(saves non-empty values onto the target/new connection before requesting a Last.fm auth token)*
+  - `LastfmAuthStartResponse { connection_id: String, token: String, authorize_url: String }`
+  - `LastfmAuthFinishRequest { connection_id?: String, token: String }`
+  - `LastfmAuthFinishResponse { connection_id: String, username: String }` *(raw `session_key` is saved server-side and never returned)*
+  - `SyncTriggerRequest { connection_id?: String, account?: String, full?: bool, no_dedupe?: bool }` *(never accepts `base_url`)*
   - `DedupeRequest { window_secs?: u64, grace_secs?: u64, same_source_secs?: u64, coalesce_paused_secs?: u64, fuzzy?: bool, fuzzy_threshold?: f64, save_defaults?: bool }`
   - `DedupeOverrideRequest { raw_event_id_a: i64, raw_event_id_b: i64, action: OverrideAction }`
   - `ImportBatchToggleRequest { batch_ids: Vec<i64>, enabled: bool }` & `ImportBatchDeleteRequest { batch_ids: Vec<i64>, reset_sync_source?: SourceKind, delete_upload_filename?: String }`
@@ -229,11 +229,12 @@ Regeneration gate: `cargo test -p listenlog-core --features ts export_bindings`.
 - `POST /api/v1/jobs/:id/cancel` — Signals cooperative cancellation for a running job (`200 JobStatusResponse` or `404`); remote syncs stop cleanly after committing the current page checkpoint.
 - `GET  /api/v1/jobs/:id/events` — SSE stream of `ProgressEvent` (`event: progress | completed | failed`); immediately emits current snapshot/terminal event on connect (eliminating late-subscriber races) plus `: keep-alive` comments every 15s.
 - `GET  /api/v1/events` — Broadcast SSE stream (`tokio::sync::broadcast`) emitting `ServerEvent` (`now_playing`, `scrobble_ingested`, and Phase 3b `entity_enriched`) with 15s `: keep-alive` comments; immediately emits any active (non-expired) `NowPlayingState` upon connect.
-- `GET  /api/v1/sync/status` — Returns `200 Vec<SyncStatusEntry>` (reads `sync_state` + configured state; never returns raw secrets).
-- `PUT  /api/v1/sync/credentials` — Body `SyncCredentialsUpdate` (`400` if `source` is non-syncable; `base_url` allowed ONLY for `koito`, validated as `http://` or `https://` and rejecting link-local/cloud metadata IPs `169.254.0.0/16`, `fe80::/10`, `fd00:ec2::254`); atomically updates `<db_dir>/credentials.toml` → `204 No Content`.
-- `POST /api/v1/sync/lastfm/auth/start` — Body `LastfmAuthStartRequest`; saves any provided `api_key`/`api_secret` to `<db_dir>/credentials.toml`, requests a temporary Last.fm auth token (`auth.getToken`), and returns `200 LastfmAuthStartResponse` (`token` + browser `authorize_url`).
-- `POST /api/v1/sync/lastfm/auth/finish` — Body `LastfmAuthFinishRequest`; exchanges the approved Last.fm token via `auth.getSession`, persists `account` and `session_key` to `0600` `<db_dir>/credentials.toml`, and returns `200 LastfmAuthFinishResponse` (`username` only; raw `session_key` is never echoed).
-- `POST /api/v1/sync/:source` — Optional body `SyncTriggerRequest` (never accepts `base_url`; ListenBrainz/Last.fm use hardcoded official origins, Koito uses saved `credentials.toml`/env `base_url`); runs async `listenlog-io` sync job → `202 Accepted` with `JobAccepted` (`400` if source unconfigured/non-syncable, `409` if sync for that source is already running).
+- `GET  /api/v1/sync/status` — Returns `200 Vec<SyncStatusEntry>` for all configured/saved service connections (supports multiple accounts per service; reads `sync_state` + `credentials.toml`; never returns raw secrets).
+- `PUT  /api/v1/sync/credentials` — Body `SyncCredentialsUpdate` (`400` if `source` is non-syncable; `base_url` allowed ONLY for `koito`, validated as `http://` or `https://` and rejecting link-local/cloud metadata IPs `169.254.0.0/16`, `fe80::/10`, `fd00:ec2::254`); atomically creates or updates the connection in `<db_dir>/credentials.toml` → `204 No Content`.
+- `DELETE /api/v1/sync/connections/:id` — Removes a saved connection (and clears matching legacy credentials if `default-<source>`) from `<db_dir>/credentials.toml` without deleting already-imported plays → `204 No Content` (or `404`).
+- `POST /api/v1/sync/lastfm/auth/start` — Body `LastfmAuthStartRequest`; saves any provided `api_key`/`api_secret`/`label` onto the target (or newly created) Last.fm connection in `<db_dir>/credentials.toml`, requests a temporary Last.fm auth token (`auth.getToken`), and returns `200 LastfmAuthStartResponse` (`connection_id`, `token`, browser `authorize_url`).
+- `POST /api/v1/sync/lastfm/auth/finish` — Body `LastfmAuthFinishRequest`; exchanges the approved Last.fm token via `auth.getSession`, persists `account` and `session_key` onto the target connection in `0600` `<db_dir>/credentials.toml`, and returns `200 LastfmAuthFinishResponse` (`connection_id`, `username`; raw `session_key` is never echoed).
+- `POST /api/v1/sync/:source` — Optional body `SyncTriggerRequest` (never accepts `base_url`; ListenBrainz/Last.fm use hardcoded official origins, Koito uses saved `credentials.toml`/env `base_url`); runs async `listenlog-io` sync job → `202 Accepted` with `JobAccepted` (`400` if source unconfigured/non-syncable, `409` if sync for that connection is already running).
 - `GET  /api/v1/dedupe/config` — Returns the currently saved `DedupeConfig` defaults from `db_meta` → `200 DedupeConfig`.
 - `POST /api/v1/dedupe/preview` & `POST /api/v1/dedupe/apply` — Body `DedupeRequest` → `200 DedupeReport`.
 - `GET  /api/v1/dedupe/overrides`, `POST /api/v1/dedupe/overrides` (`DedupeOverrideRequest` → `201`), `DELETE /api/v1/dedupe/overrides/:a/:b` (`204`).

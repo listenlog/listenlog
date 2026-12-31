@@ -3,4 +3,4 @@
 /**
  * Request body for `POST /api/v1/sync/lastfm/auth/finish`.
  */
-export type LastfmAuthFinishRequest = { token: string, };
+export type LastfmAuthFinishRequest = { connection_id: string | null, token: string, };

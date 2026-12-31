@@ -8,10 +8,10 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use futures_util::stream::Stream;
+use listenlog_core::ProgressSink;
 use listenlog_core::dto::{
     JobKind, JobStatus, JobStatusResponse, NowPlayingState, ProgressEvent, ServerEvent,
 };
-use listenlog_core::{ProgressSink, SourceKind};
 use tokio::sync::broadcast;
 
 use crate::AppState;
@@ -37,7 +37,7 @@ pub struct JobRegistry {
     next_id: AtomicU64,
     jobs: Mutex<VecDeque<JobRecord>>,
     active_import: AtomicBool,
-    active_syncs: Mutex<HashSet<SourceKind>>,
+    active_syncs: Mutex<HashSet<String>>,
     active_exports: Mutex<HashMap<String, String>>,
     in_flight_jobs: AtomicUsize,
 }
@@ -74,9 +74,9 @@ impl JobRegistry {
         self.in_flight_jobs.fetch_sub(1, Ordering::SeqCst);
     }
 
-    pub fn try_acquire_sync(&self, source: SourceKind) -> bool {
+    pub fn try_acquire_sync(&self, key: &str) -> bool {
         if let Ok(mut guard) = self.active_syncs.lock()
-            && guard.insert(source)
+            && guard.insert(key.to_string())
         {
             self.in_flight_jobs.fetch_add(1, Ordering::SeqCst);
             return true;
@@ -84,9 +84,9 @@ impl JobRegistry {
         false
     }
 
-    pub fn release_sync(&self, source: SourceKind) {
+    pub fn release_sync(&self, key: &str) {
         if let Ok(mut guard) = self.active_syncs.lock() {
-            guard.remove(&source);
+            guard.remove(key);
         }
         self.in_flight_jobs.fetch_sub(1, Ordering::SeqCst);
     }

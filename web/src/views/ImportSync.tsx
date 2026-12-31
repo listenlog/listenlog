@@ -1,40 +1,36 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, fmtTime } from "../api/client";
+import { api } from "../api/client";
+import { ConnectedServicesSection } from "../components/ConnectedServicesSection";
 import { ImportFileCards } from "../components/ImportFileCards";
 import { RecentImportsCards } from "../components/RecentImportsCards";
-import { SkeletonCards, SkeletonRows } from "../components/Skeleton";
-import { SourceBadge, sourceColorVar } from "../components/SourceBadge";
-import { SyncConfigDialog } from "../components/SyncConfigDialog";
-import type { SyncStatusEntry } from "../generated/SyncStatusEntry";
+import { SkeletonCards } from "../components/Skeleton";
+import { SyncConfigDialog, type SyncDialogMode } from "../components/SyncConfigDialog";
 import {
-  cancelRunningJob,
   clearFinishedFileCards,
-  clearFinishedSyncCards,
   clearUploadErr,
   dismissFileCard,
-  dismissSyncCard,
   reattachRunningJobs,
   startFileImport,
-  startRemoteSync,
   useJobStore,
 } from "../state/jobStore";
-import { usePrefs } from "../state/prefs";
 
 const SUPPORTED_TAGS = [
-  "Spotify ZIP", "YT Music Takeout", "Last.fm CSV/JSON",
-  "ListenBrainz", "Koito", "ListenLog CSV/JSON",
+  "Spotify ZIP",
+  "YT Music Takeout",
+  "Last.fm CSV/JSON",
+  "ListenBrainz",
+  "Koito",
+  "ListenLog CSV/JSON",
 ];
 
 export function ImportSync() {
   const qc = useQueryClient();
-  const { timeMode } = usePrefs();
   const fileRef = useRef<HTMLInputElement>(null);
   const [sourceHint, setSourceHint] = useState("auto");
   const [dragging, setDragging] = useState(false);
-  const [configTarget, setConfigTarget] = useState<SyncStatusEntry | null>(null);
-  const { fileCards, syncCards, dedupeStatus, syncDedupeStatus, uploadErr, syncingSources } =
-    useJobStore();
+  const [dialogMode, setDialogMode] = useState<SyncDialogMode | null>(null);
+  const { fileCards, dedupeStatus, uploadErr } = useJobStore();
 
   const batches = useQuery({ queryKey: ["imports"], queryFn: api.imports });
   const importFiles = useQuery({ queryKey: ["import-files"], queryFn: api.importFiles });
@@ -151,78 +147,11 @@ export function ImportSync() {
           )}
         </section>
 
-        <section className="p-4 panel flex flex-col gap-3">
-          <div>
-            <h2 className="section-label m-0">Connected Services</h2>
-            <p className="text-xs text-muted m-0 mt-0.5">
-              Resumable API sync with local timestamp checkpoints.
-            </p>
-          </div>
-
-          {syncStatus.isLoading ? (
-            <SkeletonRows rows={3} cols={3} />
-          ) : (
-            <div className="flex flex-col gap-2">
-              {(syncStatus.data ?? []).map((s) => {
-                const isSyncing = syncingSources.includes(s.source);
-                return (
-                  <div
-                    key={s.source}
-                    className="p-3 bg-bg border border-border flex items-center justify-between gap-3 flex-wrap"
-                    style={{ borderLeftWidth: "3px", borderLeftColor: sourceColorVar(s.source) }}
-                  >
-                    <div className="flex flex-col gap-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <SourceBadge source={s.source} mode="detail" />
-                        <span className="inline-flex items-center gap-1.5 text-xs text-muted">
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              s.configured ? "bg-ok" : "bg-border"
-                            }`}
-                          />
-                          {s.account ?? "Not configured"}
-                        </span>
-                      </div>
-                      <div className="tabular text-xs text-muted">
-                        {s.forward_cursor_ts_utc
-                          ? `Last synced ${fmtTime(s.forward_cursor_ts_utc, timeMode)}${
-                              s.backfill_complete ? " · Full history" : " · Partial backfill"
-                            }`
-                          : "Never synced"}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        className="px-2.5 py-1 text-xs border border-border bg-surface-alt text-muted hover:text-ink hover:border-accent cursor-pointer"
-                        onClick={() => setConfigTarget(s)}
-                      >
-                        Configure
-                      </button>
-                      <button
-                        type="button"
-                        className="px-2.5 py-1 text-xs font-medium border border-accent text-accent bg-accent-soft hover:bg-accent-hover disabled:opacity-40 cursor-pointer"
-                        disabled={!s.configured || isSyncing}
-                        onClick={() => void startRemoteSync(s.source, s.account ?? null, qc)}
-                      >
-                        {isSyncing ? "Syncing..." : "Sync Now"}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          <ImportFileCards
-            cards={syncCards}
-            dedupeStatus={syncDedupeStatus}
-            onDismiss={dismissSyncCard}
-            onClearFinished={clearFinishedSyncCards}
-            onCancel={(jobId, cardKey) => void cancelRunningJob(jobId, cardKey)}
-          />
-        </section>
+        <ConnectedServicesSection
+          connections={syncStatus.data ?? []}
+          isLoading={syncStatus.isLoading}
+          onOpenDialog={setDialogMode}
+        />
       </div>
 
       <section className="p-4 panel flex flex-col gap-3">
@@ -242,7 +171,7 @@ export function ImportSync() {
         )}
       </section>
 
-      <SyncConfigDialog target={configTarget} onClose={() => setConfigTarget(null)} />
+      <SyncConfigDialog mode={dialogMode} onClose={() => setDialogMode(null)} />
     </div>
   );
 }

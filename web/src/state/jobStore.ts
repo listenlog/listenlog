@@ -12,7 +12,7 @@ export interface JobStoreSnapshot {
   dedupeStatus: string | null;
   syncDedupeStatus: string | null;
   uploadErr: string | null;
-  syncingSources: SourceKind[];
+  syncingKeys: string[];
 }
 
 const hmrData = import.meta.hot?.data as { state?: JobStoreSnapshot } | undefined;
@@ -22,7 +22,7 @@ let state: JobStoreSnapshot = hmrData?.state ?? {
   dedupeStatus: null,
   syncDedupeStatus: null,
   uploadErr: null,
-  syncingSources: [],
+  syncingKeys: [],
 };
 
 if (import.meta.hot) {
@@ -132,23 +132,27 @@ function upsertFileCard(name: string, updater: (c: FileImportCardState) => FileI
   });
 }
 
+export function syncCardKey(source: SourceKind, account: string | null, connectionId?: string): string {
+  return account ? `sync:${source}:${account}` : `sync:${source}:${connectionId ?? "default"}`;
+}
+
 function upsertSyncCard(
+  cardKey: string,
   source: SourceKind,
   account: string | null,
   updater: (c: FileImportCardState) => FileImportCardState,
 ) {
-  const id = `sync:${source}`;
   setState((s) => {
-    const exists = s.syncCards.some((c) => c.id === id);
+    const exists = s.syncCards.some((c) => c.id === cardKey);
     if (exists) {
       return {
         ...s,
-        syncCards: s.syncCards.map((c) => (c.id === id ? updater(c) : c)),
+        syncCards: s.syncCards.map((c) => (c.id === cardKey ? updater(c) : c)),
       };
     }
     const label = sourceLabel(source, "detail");
     const base: FileImportCardState = {
-      id,
+      id: cardKey,
       name: account ? `${label} — ${account}` : label,
       subtitle: "remote sync",
       phase: "syncing",
@@ -284,12 +288,14 @@ function watchSyncJob(
   jobId: string,
   initialSource: SourceKind | null,
   initialAccount: string | null,
+  lockKey: string | null,
   qc: QueryClient,
 ) {
   if (activeStreams.has(jobId)) return;
   activeStreams.add(jobId);
   let trackedSource: SourceKind | null = initialSource;
   let trackedAccount: string | null = initialAccount;
+  let trackedKey: string | null = lockKey;
   let closed = false;
   const es = new EventSource(`/api/v1/jobs/${jobId}/events`, { withCredentials: true });
   const finish = () => {
@@ -297,27 +303,31 @@ function watchSyncJob(
     activeStreams.delete(jobId);
     setState((s) => ({
       ...s,
-      syncingSources: trackedSource
-        ? s.syncingSources.filter((src) => src !== trackedSource)
-        : s.syncingSources,
+      syncingKeys: trackedKey
+        ? s.syncingKeys.filter((k) => k !== trackedKey)
+        : s.syncingKeys,
       syncDedupeStatus: null,
     }));
     es.close();
   };
 
-  const ensureSource = (stage: string): SourceKind | null => {
+  const ensureSource = (stage: string): { source: SourceKind; cardKey: string } | null => {
     const info = parseSyncStage(stage);
     if (info) {
       trackedSource = info.source;
       if (info.account) trackedAccount = info.account;
+      const derivedKey = trackedKey ?? syncCardKey(info.source, trackedAccount);
+      trackedKey = derivedKey;
       setState((s) => ({
         ...s,
-        syncingSources: s.syncingSources.includes(info.source)
-          ? s.syncingSources
-          : [...s.syncingSources, info.source],
+        syncingKeys: s.syncingKeys.includes(derivedKey)
+          ? s.syncingKeys
+          : [...s.syncingKeys, derivedKey],
       }));
     }
-    return trackedSource;
+    if (!trackedSource) return null;
+    const cardKey = trackedKey ?? syncCardKey(trackedSource, trackedAccount);
+    return { source: trackedSource, cardKey };
   };
 
   const handleEvent = (ev: MessageEvent) => {
@@ -325,10 +335,10 @@ function watchSyncJob(
       const parsed = JSON.parse(ev.data) as ProgressEvent;
       if (parsed.kind === "stage_started") {
         if (parsed.stage.startsWith("sync:")) {
-          const src = ensureSource(parsed.stage);
-          if (src) {
-            const label = sourceLabel(src, "detail");
-            upsertSyncCard(src, trackedAccount, (c) => ({
+          const hit = ensureSource(parsed.stage);
+          if (hit) {
+            const label = sourceLabel(hit.source, "detail");
+            upsertSyncCard(hit.cardKey, hit.source, trackedAccount, (c) => ({
               ...c,
               jobId,
               phase: "syncing",
@@ -344,9 +354,9 @@ function watchSyncJob(
           refreshImportsNow(qc);
         }
       } else if (parsed.kind === "progress" && parsed.stage.startsWith("sync:")) {
-        const src = ensureSource(parsed.stage);
-        if (src) {
-          upsertSyncCard(src, trackedAccount, (c) => ({
+        const hit = ensureSource(parsed.stage);
+        if (hit) {
+          upsertSyncCard(hit.cardKey, hit.source, trackedAccount, (c) => ({
             ...c,
             jobId,
             phase: "syncing",
@@ -358,9 +368,9 @@ function watchSyncJob(
         }
       } else if (parsed.kind === "stage_finished") {
         if (parsed.stage.startsWith("sync:")) {
-          const src = ensureSource(parsed.stage);
-          if (src) {
-            upsertSyncCard(src, trackedAccount, (c) => ({
+          const hit = ensureSource(parsed.stage);
+          if (hit) {
+            upsertSyncCard(hit.cardKey, hit.source, trackedAccount, (c) => ({
               ...c,
               current: parsed.processed,
               total: c.total ?? parsed.processed,
@@ -373,7 +383,8 @@ function watchSyncJob(
         }
       } else if (parsed.kind === "job_completed") {
         if (trackedSource) {
-          upsertSyncCard(trackedSource, trackedAccount, (c) => ({
+          const cardKey = trackedKey ?? syncCardKey(trackedSource, trackedAccount);
+          upsertSyncCard(cardKey, trackedSource, trackedAccount, (c) => ({
             ...c,
             phase: "done",
             summary: parsed.summary,
@@ -384,7 +395,8 @@ function watchSyncJob(
         refreshAllAfterJob(qc);
       } else if (parsed.kind === "job_failed") {
         if (trackedSource) {
-          upsertSyncCard(trackedSource, trackedAccount, (c) => ({
+          const cardKey = trackedKey ?? syncCardKey(trackedSource, trackedAccount);
+          upsertSyncCard(cardKey, trackedSource, trackedAccount, (c) => ({
             ...c,
             phase: "error",
             summary: parsed.error,
@@ -409,7 +421,8 @@ function watchSyncJob(
       .then((snap) => {
         if (snap.status === "completed") {
           if (trackedSource) {
-            upsertSyncCard(trackedSource, trackedAccount, (c) => ({
+            const cardKey = trackedKey ?? syncCardKey(trackedSource, trackedAccount);
+            upsertSyncCard(cardKey, trackedSource, trackedAccount, (c) => ({
               ...c,
               phase: "done",
               summary: "Sync completed",
@@ -419,7 +432,8 @@ function watchSyncJob(
           refreshAllAfterJob(qc);
         } else if (snap.status === "failed") {
           if (trackedSource) {
-            upsertSyncCard(trackedSource, trackedAccount, (c) => ({
+            const cardKey = trackedKey ?? syncCardKey(trackedSource, trackedAccount);
+            upsertSyncCard(cardKey, trackedSource, trackedAccount, (c) => ({
               ...c,
               phase: "error",
               summary: snap.error ?? "Sync failed",
@@ -446,13 +460,14 @@ export async function reattachRunningJobs(qc: QueryClient) {
           prog && "stage" in prog && typeof prog.stage === "string" ? prog.stage : "";
         const info = parseSyncStage(stage);
         if (info) {
+          const cardKey = syncCardKey(info.source, info.account);
           setState((s) => ({
             ...s,
-            syncingSources: s.syncingSources.includes(info.source)
-              ? s.syncingSources
-              : [...s.syncingSources, info.source],
+            syncingKeys: s.syncingKeys.includes(cardKey)
+              ? s.syncingKeys
+              : [...s.syncingKeys, cardKey],
           }));
-          upsertSyncCard(info.source, info.account, (c) => {
+          upsertSyncCard(cardKey, info.source, info.account, (c) => {
             if (prog?.kind === "progress") {
               return {
                 ...c,
@@ -465,13 +480,16 @@ export async function reattachRunningJobs(qc: QueryClient) {
             }
             return { ...c, jobId: job.job_id };
           });
-        } else if (stage === "dedupe") {
-          setState((s) => ({
-            ...s,
-            syncDedupeStatus: "Matching overlapping plays across sources...",
-          }));
+          watchSyncJob(job.job_id, info.source, info.account, cardKey, qc);
+        } else {
+          if (stage === "dedupe") {
+            setState((s) => ({
+              ...s,
+              syncDedupeStatus: "Matching overlapping plays across sources...",
+            }));
+          }
+          watchSyncJob(job.job_id, null, null, null, qc);
         }
-        watchSyncJob(job.job_id, info?.source ?? null, info?.account ?? null, qc);
       } else if (job.kind === "import") {
         const prog = job.progress;
         if (prog && "stage" in prog && typeof prog.stage === "string") {
@@ -579,11 +597,16 @@ export async function startFileImport(files: File[], sourceHint: string, qc: Que
   }
 }
 
-export async function startRemoteSync(source: SourceKind, acct: string | null, qc: QueryClient) {
-  const id = `sync:${source}`;
+export async function startRemoteSync(
+  connectionId: string,
+  source: SourceKind,
+  acct: string | null,
+  qc: QueryClient,
+) {
+  const cardKey = syncCardKey(source, acct, connectionId);
   const label = sourceLabel(source, "detail");
   const card: FileImportCardState = {
-    id,
+    id: cardKey,
     name: acct ? `${label} — ${acct}` : label,
     subtitle: "remote sync",
     phase: "queued",
@@ -594,22 +617,21 @@ export async function startRemoteSync(source: SourceKind, acct: string | null, q
   };
   setState((s) => ({
     ...s,
-    syncCards: [...s.syncCards.filter((c) => c.id !== id), card],
-    syncingSources: s.syncingSources.includes(source)
-      ? s.syncingSources
-      : [...s.syncingSources, source],
+    syncCards: [...s.syncCards.filter((c) => c.id !== cardKey), card],
+    syncingKeys: s.syncingKeys.includes(cardKey) ? s.syncingKeys : [...s.syncingKeys, cardKey],
   }));
   try {
     const { job_id } = await api.triggerSync(source, {
+      connection_id: connectionId,
       account: acct,
       full: null,
       no_dedupe: null,
     });
-    upsertSyncCard(source, acct, (c) => ({ ...c, jobId: job_id }));
-    watchSyncJob(job_id, source, acct, qc);
+    upsertSyncCard(cardKey, source, acct, (c) => ({ ...c, jobId: job_id }));
+    watchSyncJob(job_id, source, acct, cardKey, qc);
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Sync failed";
-    upsertSyncCard(source, acct, (c) => ({
+    upsertSyncCard(cardKey, source, acct, (c) => ({
       ...c,
       phase: "error",
       summary: msg,
@@ -617,7 +639,7 @@ export async function startRemoteSync(source: SourceKind, acct: string | null, q
     }));
     setState((s) => ({
       ...s,
-      syncingSources: s.syncingSources.filter((src) => src !== source),
+      syncingKeys: s.syncingKeys.filter((k) => k !== cardKey),
     }));
   }
 }

@@ -2,6 +2,7 @@ mod events;
 mod insights;
 mod reports;
 mod server;
+mod sync;
 
 use serde::{Deserialize, Serialize};
 
@@ -24,9 +25,12 @@ pub use reports::{
 };
 pub use server::{
     ApiError, AuthSessionRequest, DedupeOverrideRequest, DedupeRequest, ExportRequest,
-    HealthResponse, ImportBatchDeleteRequest, ImportBatchToggleRequest, LastfmAuthFinishRequest,
-    LastfmAuthFinishResponse, LastfmAuthStartRequest, LastfmAuthStartResponse, ListenListItem,
-    ListensPage, MonthlySourceBucket, SyncCredentialsUpdate, SyncStatusEntry, SyncTriggerRequest,
+    HealthResponse, ImportBatchDeleteRequest, ImportBatchToggleRequest, ListenListItem,
+    ListensPage, MonthlySourceBucket,
+};
+pub use sync::{
+    LastfmAuthFinishRequest, LastfmAuthFinishResponse, LastfmAuthStartRequest,
+    LastfmAuthStartResponse, SyncCredentialsUpdate, SyncStatusEntry, SyncTriggerRequest,
 };
 
 /// Canonical deduplicated play materialized in `listens`.

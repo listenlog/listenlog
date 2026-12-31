@@ -3,4 +3,4 @@
 /**
  * Optional request body for `POST /api/v1/sync/:source` (never accepts `base_url`).
  */
-export type SyncTriggerRequest = { account: string | null, full: boolean | null, no_dedupe: boolean | null, };
+export type SyncTriggerRequest = { connection_id: string | null, account: string | null, full: boolean | null, no_dedupe: boolean | null, };

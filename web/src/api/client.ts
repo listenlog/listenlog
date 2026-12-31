@@ -190,6 +190,8 @@ export const api = {
   syncStatus: () => apiFetch<SyncStatusEntry[]>("/api/v1/sync/status"),
   saveSyncCredentials: (body: SyncCredentialsUpdate) =>
     apiFetch<void>("/api/v1/sync/credentials", { method: "PUT", body: JSON.stringify(body) }),
+  deleteSyncConnection: (id: string) =>
+    apiFetch<void>(`/api/v1/sync/connections/${encodeURIComponent(id)}`, { method: "DELETE" }),
   startLastfmAuth: (body: LastfmAuthStartRequest) =>
     apiFetch<LastfmAuthStartResponse>("/api/v1/sync/lastfm/auth/start", {
       method: "POST",
