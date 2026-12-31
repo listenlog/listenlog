@@ -5,4 +5,4 @@ import type { SourceKind } from "./SourceKind";
 /**
  * Sample merged event pair surfaced by `listenlog dedupe --show-samples`.
  */
-export type DedupeMatchSample = { artist: string, track: string, primary_source: SourceKind, merged_source: SourceKind, match_reason: MatchReason, delta_secs: number, primary_started_at_utc: number, merged_started_at_utc: number, confidence?: number | null, };
+export type DedupeMatchSample = { primary_raw_id: number, merged_raw_id: number, artist: string, track: string, primary_source: SourceKind, merged_source: SourceKind, match_reason: MatchReason, delta_secs: number, primary_started_at_utc: number, merged_started_at_utc: number, confidence?: number | null, };

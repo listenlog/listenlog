@@ -3,4 +3,4 @@
 /**
  * Uniform progress telemetry shared across CLI `indicatif` bars and Phase 3 server SSE streams.
  */
-export type ProgressEvent = { "kind": "stage_started", stage: string, total: number | null, } | { "kind": "progress", stage: string, current: number, total: number | null, message: string | null, } | { "kind": "stage_finished", stage: string, processed: number, } | { "kind": "warning", origin: string, message: string, };
+export type ProgressEvent = { "kind": "stage_started", stage: string, total: number | null, } | { "kind": "progress", stage: string, current: number, total: number | null, message: string | null, } | { "kind": "stage_finished", stage: string, processed: number, } | { "kind": "warning", origin: string, message: string, } | { "kind": "job_completed", summary: string, } | { "kind": "job_failed", error: string, };

@@ -3,4 +3,4 @@
 /**
  * Top artist or track play count entry.
  */
-export type RankedCount = { label: string, secondary: string | null, play_count: number, };
+export type RankedCount = { label: string, secondary: string | null, play_count: number, total_ms: number, };
