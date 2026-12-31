@@ -338,6 +338,8 @@ fn parse_source_hint(raw: &str) -> Result<SourceHint, ServerError> {
         "lastfm-json" => Ok(SourceHint::Explicit(InputFormat::LastfmJson)),
         "listenbrainz" => Ok(SourceHint::Explicit(InputFormat::Listenbrainz)),
         "koito" => Ok(SourceHint::Explicit(InputFormat::Koito)),
+        "listenlog-csv" => Ok(SourceHint::Explicit(InputFormat::ListenlogCsv)),
+        "listenlog-json" => Ok(SourceHint::Explicit(InputFormat::ListenlogJson)),
         other => Err(ServerError::BadRequest(format!(
             "unsupported import source '{other}'"
         ))),

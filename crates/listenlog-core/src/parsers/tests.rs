@@ -142,3 +142,68 @@ fn parses_listenbrainz_jsonl_with_fallbacks_and_fails_on_all_corrupt_file() {
         .expect_err("all-corrupt file must fail");
     assert!(err.to_string().contains("0 valid events"));
 }
+
+#[test]
+fn roundtrips_listenlog_canonical_csv_and_json_with_auto_sniff() {
+    use crate::dto::{CanonicalListen, ExportConfig};
+    use crate::exporters::{write_csv, write_json};
+    use crate::model::ExportFormat;
+
+    let listens = vec![CanonicalListen {
+        id: 1,
+        started_at_utc: 1_706_781_600,
+        ms_played: Some(240_000),
+        skipped: Some(false),
+        artist: "Radiohead".to_string(),
+        album: Some("OK Computer".to_string()),
+        track: "Paranoid Android".to_string(),
+        artist_norm: "radiohead".to_string(),
+        track_norm: "paranoid android".to_string(),
+        primary_source: SourceKind::Lastfm,
+        source_count: 1,
+        spotify_uri: None,
+        yt_video_id: None,
+        recording_mbid: Some("rec-1".to_string()),
+        release_mbid: None,
+        artist_mbid: None,
+    }];
+
+    let mut csv_buf = Vec::new();
+    write_csv(
+        &listens,
+        &ExportConfig::for_format(ExportFormat::Csv),
+        &mut csv_buf,
+    )
+    .expect("write csv");
+    assert_eq!(sniff_format(&csv_buf), Some(InputFormat::ListenlogCsv));
+    let csv_out = parse_reader(
+        InputFormat::ListenlogCsv,
+        "listenlog-lastfm.csv",
+        csv_buf.as_slice(),
+    )
+    .expect("parse canonical csv");
+    assert_eq!(csv_out.events.len(), 1);
+    assert_eq!(csv_out.events[0].source, SourceKind::Lastfm);
+    assert_eq!(csv_out.events[0].artist_raw, "Radiohead");
+    assert_eq!(csv_out.events[0].recording_mbid.as_deref(), Some("rec-1"));
+
+    let mut json_buf = Vec::new();
+    write_json(
+        &listens,
+        &ExportConfig::for_format(ExportFormat::Json),
+        &mut json_buf,
+    )
+    .expect("write json");
+    assert_eq!(sniff_format(&json_buf), Some(InputFormat::ListenlogJson));
+    let json_out = parse_reader(
+        InputFormat::ListenlogJson,
+        "listenlog-export.json",
+        json_buf.as_slice(),
+    )
+    .expect("parse canonical json");
+    assert_eq!(json_out.events.len(), 1);
+    assert_eq!(
+        csv_out.events[0].source_event_hash,
+        json_out.events[0].source_event_hash
+    );
+}

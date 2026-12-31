@@ -76,9 +76,14 @@ fn parse_standalone_file(
         processed,
     });
 
+    let batch_source = outcome
+        .events
+        .first()
+        .map(|e| e.source)
+        .unwrap_or_else(|| format.source_kind());
     Ok(ParsedFileBatch {
         origin,
-        source: format.source_kind(),
+        source: batch_source,
         outcome,
     })
 }
@@ -138,9 +143,14 @@ fn parse_zip_file(
             processed,
         });
 
+        let batch_source = outcome
+            .events
+            .first()
+            .map(|e| e.source)
+            .unwrap_or_else(|| format.source_kind());
         batches.push(ParsedFileBatch {
             origin,
-            source: format.source_kind(),
+            source: batch_source,
             outcome,
         });
     }

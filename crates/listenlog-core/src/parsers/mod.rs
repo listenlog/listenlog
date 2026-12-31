@@ -1,3 +1,4 @@
+mod canonical;
 mod lastfm_csv;
 mod lastfm_json;
 mod listenbrainz;
@@ -22,6 +23,8 @@ pub enum InputFormat {
     LastfmJson,
     Listenbrainz,
     Koito,
+    ListenlogCsv,
+    ListenlogJson,
 }
 
 impl InputFormat {
@@ -32,7 +35,9 @@ impl InputFormat {
             Self::SpotifyExtended => SourceKind::SpotifyExtended,
             Self::SpotifyStandard => SourceKind::SpotifyStandard,
             Self::YtMusic => SourceKind::YtMusic,
-            Self::LastfmCsv | Self::LastfmJson => SourceKind::Lastfm,
+            Self::LastfmCsv | Self::LastfmJson | Self::ListenlogCsv | Self::ListenlogJson => {
+                SourceKind::Lastfm
+            }
             Self::Listenbrainz => SourceKind::Listenbrainz,
             Self::Koito => SourceKind::Koito,
         }
@@ -67,6 +72,8 @@ pub fn parse_reader<R: Read>(
         InputFormat::Koito => {
             listenbrainz::parse_listenbrainz_jsonl(SourceKind::Koito, origin, reader)?
         }
+        InputFormat::ListenlogCsv => canonical::parse_listenlog_csv(origin, reader)?,
+        InputFormat::ListenlogJson => canonical::parse_listenlog_json(origin, reader)?,
     };
 
     if outcome.events.is_empty() && !outcome.warnings.is_empty() {
@@ -101,6 +108,9 @@ pub fn sniff_format(sample: &[u8]) -> Option<InputFormat> {
         if text.contains("\"listened_at\"") && text.contains("\"track_metadata\"") {
             return Some(InputFormat::Listenbrainz);
         }
+        if text.contains("\"started_at_utc\"") && text.contains("\"primary_source\"") {
+            return Some(InputFormat::ListenlogJson);
+        }
         if text.contains("\"recenttracks\"")
             || (text.contains("\"uts\"") && text.contains("\"artist\""))
         {
@@ -109,15 +119,20 @@ pub fn sniff_format(sample: &[u8]) -> Option<InputFormat> {
         return None;
     }
 
-    // Check for 4-column Last.fm CSV shape on the first non-empty line.
     let first_line = text.lines().find(|l| !l.trim().is_empty())?;
     let mut rdr = csv::ReaderBuilder::new()
         .has_headers(false)
         .from_reader(first_line.as_bytes());
-    if let Some(Ok(record)) = rdr.records().next()
-        && record.len() == 4
-    {
-        return Some(InputFormat::LastfmCsv);
+    if let Some(Ok(record)) = rdr.records().next() {
+        if record.len() >= 7
+            && record.get(0).map(str::trim) == Some("started_at_utc")
+            && record.get(6).map(str::trim) == Some("primary_source")
+        {
+            return Some(InputFormat::ListenlogCsv);
+        }
+        if record.len() == 4 {
+            return Some(InputFormat::LastfmCsv);
+        }
     }
 
     None
