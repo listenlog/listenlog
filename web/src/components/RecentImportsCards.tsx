@@ -1,46 +1,45 @@
 import { useMemo, useState } from "react";
-import { buildExportUrl, downloadFromUrl, fmtBytes, fmtNum, fmtUtc } from "../api/client";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  api,
+  downloadFromUrl,
+  exportArtifactDownloadUrl,
+  fmtBytes,
+  fmtNum,
+  fmtUtc,
+} from "../api/client";
 import type { ExportFormat } from "../generated/ExportFormat";
 import type { ImportBatchReport } from "../generated/ImportBatchReport";
 import type { SourceKind } from "../generated/SourceKind";
+import { startExport, triggerDirectDownload } from "../state/exportStore";
 import { SourceBadge, sourceLabel } from "./SourceBadge";
 
-function serviceDownloadSpec(
+function serviceExportSpec(
   source: SourceKind | null,
-): { href: string; label: string; filename: string } | null {
+): { format: ExportFormat; extLabel: string; filename: string; source: SourceKind } | null {
   if (!source) return null;
-  let format: ExportFormat;
-  let label: string;
-  let ext: string;
   switch (source) {
     case "lastfm":
-      format = "csv";
-      label = "Download CSV";
-      ext = "csv";
-      break;
+      return { format: "csv", extLabel: "CSV", filename: "listenlog-lastfm.csv", source };
     case "listenbrainz":
-      format = "listenbrainz";
-      label = "Download JSONL";
-      ext = "jsonl";
-      break;
+      return {
+        format: "listenbrainz",
+        extLabel: "JSONL",
+        filename: "listenlog-listenbrainz.jsonl",
+        source,
+      };
     case "koito":
-      format = "koito";
-      label = "Download JSONL";
-      ext = "jsonl";
-      break;
+      return { format: "koito", extLabel: "JSONL", filename: "listenlog-koito.jsonl", source };
     case "scrobble_api":
-      format = "listenbrainz";
-      label = "Download JSONL";
-      ext = "jsonl";
-      break;
+      return {
+        format: "listenbrainz",
+        extLabel: "JSONL",
+        filename: "listenlog-scrobble_api.jsonl",
+        source,
+      };
     default:
       return null;
   }
-  return {
-    href: buildExportUrl({ format, source }),
-    label,
-    filename: `listenlog-${source}.${ext}`,
-  };
 }
 
 interface ImportGroup {
@@ -102,10 +101,15 @@ export function RecentImportsCards({
   batches: ImportBatchReport[];
   downloadableFiles: string[];
 }) {
+  const qc = useQueryClient();
   const [expandedAll, setExpandedAll] = useState<Record<string, boolean>>({});
   const [dlState, setDlState] = useState<
     Record<string, { busy: boolean; bytes: number; error: string | null }>
   >({});
+  const artifacts = useQuery({
+    queryKey: ["export-artifacts"],
+    queryFn: api.exportArtifacts,
+  });
 
   async function triggerDownload(key: string, href: string, filename: string) {
     setDlState((prev) => ({ ...prev, [key]: { busy: true, bytes: 0, error: null } }));
@@ -224,27 +228,75 @@ export function RecentImportsCards({
                 </span>
                 {(() => {
                   const dl = dlState[g.key];
-                  const svcDl = g.kind === "service" ? serviceDownloadSpec(g.source) : null;
-                  const target = g.downloadName
-                    ? {
-                        href: `/api/v1/imports/files/${encodeURIComponent(g.downloadName)}`,
-                        label: "Download",
-                        filename: g.downloadName,
-                      }
-                    : svcDl;
-                  if (!target) return null;
+                  if (g.downloadName) {
+                    const href = `/api/v1/imports/files/${encodeURIComponent(g.downloadName)}`;
+                    return (
+                      <button
+                        type="button"
+                        disabled={dl?.busy}
+                        onClick={() => void triggerDownload(g.key, href, g.downloadName!)}
+                        className="px-2.5 py-1 text-xs border border-border bg-surface-alt hover:border-accent hover:text-accent disabled:opacity-60 text-ink cursor-pointer tabular"
+                      >
+                        {dl?.busy
+                          ? dl.bytes > 0
+                            ? `Downloading (${fmtBytes(dl.bytes)})...`
+                            : "Preparing..."
+                          : "Download"}
+                      </button>
+                    );
+                  }
+                  const svc = g.kind === "service" ? serviceExportSpec(g.source) : null;
+                  if (!svc) return null;
+                  const freshArt = (artifacts.data ?? []).find(
+                    (a) => a.fresh && a.format === svc.format && a.filename === svc.filename,
+                  );
                   return (
                     <button
                       type="button"
                       disabled={dl?.busy}
-                      onClick={() => void triggerDownload(g.key, target.href, target.filename)}
-                      className="px-2.5 py-1 text-xs border border-border bg-surface-alt hover:border-accent hover:text-accent disabled:opacity-60 text-ink cursor-pointer tabular"
+                      onClick={async () => {
+                        if (freshArt) {
+                          triggerDirectDownload(
+                            exportArtifactDownloadUrl(freshArt.id),
+                            freshArt.filename,
+                          );
+                          return;
+                        }
+                        setDlState((p) => ({
+                          ...p,
+                          [g.key]: { busy: true, bytes: 0, error: null },
+                        }));
+                        await startExport(
+                          {
+                            format: svc.format,
+                            from: null,
+                            to: null,
+                            sources: [svc.source],
+                            min_ms: null,
+                            default_ms: null,
+                            exclude_skipped: null,
+                          },
+                          `${sourceLabel(svc.source, "detail")} · ${svc.extLabel}`,
+                          qc,
+                          { autoDownload: true, showToast: true },
+                        );
+                        setDlState((p) => {
+                          const next = { ...p };
+                          delete next[g.key];
+                          return next;
+                        });
+                      }}
+                      className={`px-2.5 py-1 text-xs border cursor-pointer tabular ${
+                        freshArt
+                          ? "border-ok/60 bg-ok/10 text-ok hover:bg-ok/20"
+                          : "border-border bg-surface-alt hover:border-accent hover:text-accent text-ink"
+                      }`}
                     >
                       {dl?.busy
-                        ? dl.bytes > 0
-                          ? `Downloading (${fmtBytes(dl.bytes)})...`
-                          : "Preparing..."
-                        : target.label}
+                        ? "Queueing..."
+                        : freshArt
+                          ? `Download ${svc.extLabel}`
+                          : `Export ${svc.extLabel}`}
                     </button>
                   );
                 })()}

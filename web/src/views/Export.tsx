@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { api, buildExportUrl, downloadFromUrl, fmtBytes, fmtNum } from "../api/client";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, fmtBytes, fmtNum } from "../api/client";
+import { ExportActivitySection } from "../components/ExportActivitySection";
 import { sourceLabel } from "../components/SourceBadge";
 import type { ExportFormat } from "../generated/ExportFormat";
 import type { SourceKind } from "../generated/SourceKind";
+import { startExport } from "../state/exportStore";
 
 const SOURCES: SourceKind[] = [
   "spotify_extended",
@@ -52,11 +54,8 @@ function PresetCard({
   defaultMs: string;
   excludeSkipped: boolean;
 }) {
-  const [dl, setDl] = useState<{ busy: boolean; bytes: number; error: string | null }>({
-    busy: false,
-    bytes: 0,
-    error: null,
-  });
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
 
   const preview = useQuery({
     queryKey: ["export-preview", preset.format, from, to, source, minMs, defaultMs, excludeSkipped],
@@ -72,37 +71,25 @@ function PresetCard({
       }),
   });
 
-  const href = buildExportUrl({
-    format: preset.format,
-    from: from || undefined,
-    to: to || undefined,
-    source,
-    minMs: minMs || undefined,
-    defaultMs: defaultMs || undefined,
-    excludeSkipped,
-  });
-
-  async function handleDownload() {
-    setDl({ busy: true, bytes: 0, error: null });
+  async function handleExport() {
+    setBusy(true);
     try {
-      const ext =
-        preset.format === "aurral" || preset.format === "spotify-extended"
-          ? "zip"
-          : preset.format === "csv"
-            ? "csv"
-            : preset.format === "json"
-              ? "json"
-              : "jsonl";
-      await downloadFromUrl(href, `listenlog-${preset.format}.${ext}`, (bytes) => {
-        setDl({ busy: true, bytes, error: null });
-      });
-      setDl({ busy: false, bytes: 0, error: null });
-    } catch (err) {
-      setDl({
-        busy: false,
-        bytes: 0,
-        error: err instanceof Error ? err.message : "Export failed",
-      });
+      await startExport(
+        {
+          format: preset.format,
+          from: from || null,
+          to: to || null,
+          sources: source ? [source] : null,
+          min_ms: minMs ? Number(minMs) : null,
+          default_ms: defaultMs ? Number(defaultMs) : null,
+          exclude_skipped: excludeSkipped ? true : null,
+        },
+        source ? `${sourceLabel(source, "overview")} · ${preset.title}` : preset.title,
+        qc,
+        { autoDownload: true, showToast: false },
+      );
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -123,18 +110,13 @@ function PresetCard({
         </span>
         <button
           type="button"
-          disabled={dl.busy}
-          onClick={() => void handleDownload()}
+          disabled={busy}
+          onClick={() => void handleExport()}
           className="px-3.5 py-1.5 text-xs font-medium border border-accent text-accent bg-accent/10 hover:bg-accent/20 disabled:opacity-60 cursor-pointer tabular"
         >
-          {dl.busy
-            ? dl.bytes > 0
-              ? `Downloading (${fmtBytes(dl.bytes)})...`
-              : "Preparing..."
-            : "Download"}
+          {busy ? "Starting..." : "Export"}
         </button>
       </div>
-      {dl.error && <span className="text-xs text-err">{dl.error}</span>}
     </section>
   );
 }
@@ -156,6 +138,8 @@ export function Export() {
 
   return (
     <div className="flex flex-col gap-4">
+      <ExportActivitySection />
+
       <section className="p-4 panel flex flex-col gap-3">
         <div className="flex flex-wrap gap-3 items-center text-xs">
           <label className="flex items-center gap-1.5 text-muted">

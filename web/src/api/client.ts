@@ -3,8 +3,11 @@ import type { DedupeOverrideEntry } from "../generated/DedupeOverrideEntry";
 import type { DedupeOverrideRequest } from "../generated/DedupeOverrideRequest";
 import type { DedupeReport } from "../generated/DedupeReport";
 import type { DedupeRequest } from "../generated/DedupeRequest";
+import type { ExportArtifact } from "../generated/ExportArtifact";
 import type { ExportFormat } from "../generated/ExportFormat";
+import type { ExportJobResponse } from "../generated/ExportJobResponse";
 import type { ExportPreview } from "../generated/ExportPreview";
+import type { ExportRequest } from "../generated/ExportRequest";
 import type { HealthResponse } from "../generated/HealthResponse";
 import type { ImportBatchReport } from "../generated/ImportBatchReport";
 import type { JobAccepted } from "../generated/JobAccepted";
@@ -90,6 +93,14 @@ export const api = {
     if (opts.excludeSkipped) sp.set("exclude_skipped", "true");
     return apiFetch<ExportPreview>(`/api/v1/exports/preview?${sp.toString()}`);
   },
+  startExportJob: (body: ExportRequest) =>
+    apiFetch<ExportJobResponse>("/api/v1/exports/jobs", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  exportArtifacts: () => apiFetch<ExportArtifact[]>("/api/v1/exports/artifacts"),
+  deleteExportArtifact: (id: string) =>
+    apiFetch<void>(`/api/v1/exports/artifacts/${encodeURIComponent(id)}`, { method: "DELETE" }),
   listens: (params: {
     cursor?: string;
     limit?: number;
@@ -244,6 +255,19 @@ export function fmtMs(ms: number | null): string {
 
 export function fmtNum(n: number): string {
   return n.toLocaleString("en-US");
+}
+
+export function exportArtifactDownloadUrl(id: string): string {
+  return `/api/v1/exports/artifacts/${encodeURIComponent(id)}/download`;
+}
+
+export function fmtEta(secs: number | null): string | null {
+  if (secs === null || !Number.isFinite(secs) || secs < 0) return null;
+  if (secs < 2) return "< 2s left";
+  if (secs < 60) return `~${Math.ceil(secs)}s left`;
+  const m = Math.floor(secs / 60);
+  const s = Math.ceil(secs % 60);
+  return `~${m}m ${s}s left`;
 }
 
 export function fmtBytes(bytes: number): string {

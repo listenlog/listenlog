@@ -5,8 +5,10 @@ import { Button } from "@base-ui/react/button";
 import { Dialog } from "@base-ui/react/dialog";
 import { api, onAuthRequired } from "../api/client";
 import type { NowPlayingState } from "../generated/NowPlayingState";
+import { reattachRunningExports } from "../state/exportStore";
 import { reattachRunningJobs } from "../state/jobStore";
 import { usePrefs } from "../state/prefs";
+import { ExportToastStack } from "./ExportToastStack";
 import { ShortcutHelp } from "./ShortcutHelp";
 
 const NAV_ITEMS = [
@@ -34,6 +36,7 @@ export function Shell() {
 
   useEffect(() => {
     void reattachRunningJobs(qc);
+    void reattachRunningExports(qc);
   }, [qc]);
 
   useEffect(() => {
@@ -185,6 +188,7 @@ export function Shell() {
       </main>
 
       <ShortcutHelp open={helpOpen} onOpenChange={setHelpOpen} />
+      <ExportToastStack />
 
       <Dialog.Root open={authOpen} onOpenChange={setAuthOpen}>
         <Dialog.Portal>
