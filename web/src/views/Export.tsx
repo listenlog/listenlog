@@ -1,11 +1,8 @@
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, fmtBytes, fmtNum } from "../api/client";
 import { ExportActivitySection } from "../components/ExportActivitySection";
+import { EXPORT_PRESETS, ExportPresetCard } from "../components/ExportPresetCard";
 import { sourceLabel } from "../components/SourceBadge";
-import type { ExportFormat } from "../generated/ExportFormat";
 import type { SourceKind } from "../generated/SourceKind";
-import { startExport } from "../state/exportStore";
 
 const SOURCES: SourceKind[] = [
   "spotify_extended",
@@ -16,111 +13,6 @@ const SOURCES: SourceKind[] = [
   "koito",
   "scrobble_api",
 ];
-
-const PRESETS: Array<{ format: ExportFormat; title: string; desc: string }> = [
-  {
-    format: "aurral",
-    title: "Aurral Single ZIP",
-    desc: "Merged Spotify Extended ZIP with a 30s play floor (180s fallback for durationless plays).",
-  },
-  {
-    format: "spotify-extended",
-    title: "Spotify Extended ZIP",
-    desc: "Full Spotify Extended archive preserving exact play durations.",
-  },
-  {
-    format: "listenbrainz",
-    title: "ListenBrainz / Koito JSONL",
-    desc: "Line-delimited JSON sorted ascending by timestamp with MusicBrainz IDs.",
-  },
-  { format: "csv", title: "CSV", desc: "Flat UTF-8 table for spreadsheets, DuckDB, and analytics." },
-  { format: "json", title: "JSON", desc: "Standard JSON array of canonical listens." },
-];
-
-function PresetCard({
-  preset,
-  from,
-  to,
-  source,
-  minMs,
-  defaultMs,
-  excludeSkipped,
-}: {
-  preset: (typeof PRESETS)[number];
-  from: string;
-  to: string;
-  source: SourceKind | "";
-  minMs: string;
-  defaultMs: string;
-  excludeSkipped: boolean;
-}) {
-  const qc = useQueryClient();
-  const [busy, setBusy] = useState(false);
-
-  const preview = useQuery({
-    queryKey: ["export-preview", preset.format, from, to, source, minMs, defaultMs, excludeSkipped],
-    queryFn: () =>
-      api.exportPreview({
-        format: preset.format,
-        from: from || undefined,
-        to: to || undefined,
-        source,
-        minMs: minMs || undefined,
-        defaultMs: defaultMs || undefined,
-        excludeSkipped,
-      }),
-  });
-
-  async function handleExport() {
-    setBusy(true);
-    try {
-      await startExport(
-        {
-          format: preset.format,
-          from: from || null,
-          to: to || null,
-          sources: source ? [source] : null,
-          min_ms: minMs ? Number(minMs) : null,
-          default_ms: defaultMs ? Number(defaultMs) : null,
-          exclude_skipped: excludeSkipped ? true : null,
-          raw_only: null,
-        },
-        source ? `${sourceLabel(source, "overview")} · ${preset.title}` : preset.title,
-        qc,
-        { autoDownload: true, showToast: false },
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <section className="p-4 panel flex flex-col gap-2.5">
-      <div className="flex justify-between items-center gap-2">
-        <span className="font-medium text-sm text-ink">{preset.title}</span>
-        <span className="tabular text-xs px-2 py-0.5 border border-border bg-surface-alt text-muted">
-          {preset.format}
-        </span>
-      </div>
-      <p className="text-xs text-muted m-0">{preset.desc}</p>
-      <div className="mt-1 pt-2.5 border-t border-border-subtle flex items-center justify-between gap-2">
-        <span className="tabular text-xs text-muted">
-          {preview.data
-            ? `${fmtNum(preview.data.listens_count)} listens · ~${fmtBytes(preview.data.estimated_bytes)}`
-            : "Calculating..."}
-        </span>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void handleExport()}
-          className="px-3.5 py-1.5 text-xs font-medium border border-accent text-accent bg-accent/10 hover:bg-accent/20 disabled:opacity-60 cursor-pointer tabular"
-        >
-          {busy ? "Starting..." : "Export"}
-        </button>
-      </div>
-    </section>
-  );
-}
 
 export function Export() {
   const [from, setFrom] = useState("");
@@ -134,6 +26,22 @@ export function Export() {
   const defaultMs =
     defaultSecs.trim() !== "" ? String(Math.round(Number(defaultSecs) * 1000)) : "";
 
+  function applyQuickRange(kind: "all" | "year" | "90d") {
+    if (kind === "all") {
+      setFrom("");
+      setTo("");
+      return;
+    }
+    const now = new Date();
+    if (kind === "year") {
+      setFrom(`${now.getUTCFullYear()}-01-01`);
+      setTo("");
+    } else {
+      setFrom(new Date(now.getTime() - 90 * 86_400_000).toISOString().slice(0, 10));
+      setTo("");
+    }
+  }
+
   const inputCls =
     "px-2.5 py-1.5 bg-bg border border-border text-ink tabular text-xs focus:outline-none focus:border-accent";
 
@@ -142,26 +50,46 @@ export function Export() {
       <ExportActivitySection />
 
       <section className="p-4 panel flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <h2 className="section-label m-0">Export Scope &amp; Filters</h2>
+            <p className="text-xs text-muted m-0 mt-0.5">
+              Slice your canonical deduplicated history before generating an archive.
+            </p>
+          </div>
+          <div className="inline-flex">
+            {(
+              [
+                ["all", "All Time"],
+                ["year", "This Year"],
+                ["90d", "Last 90D"],
+              ] as const
+            ).map(([id, label], idx) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => applyQuickRange(id)}
+                className={`px-2.5 py-1 text-xs border border-border bg-surface-alt text-muted hover:text-ink hover:border-accent cursor-pointer ${
+                  idx > 0 ? "-ml-px" : ""
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="flex flex-wrap gap-3 items-center text-xs">
           <label className="flex items-center gap-1.5 text-muted">
             From
-            <input
-              type="date"
-              className={inputCls}
-              value={from}
-              onChange={(e) => setFrom(e.target.value)}
-            />
+            <input type="date" className={inputCls} value={from} onChange={(e) => setFrom(e.target.value)} />
           </label>
           <label className="flex items-center gap-1.5 text-muted">
             To
-            <input
-              type="date"
-              className={inputCls}
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-            />
+            <input type="date" className={inputCls} value={to} onChange={(e) => setTo(e.target.value)} />
           </label>
           <select
+            aria-label="Filter by source"
             className={inputCls}
             value={source}
             onChange={(e) => setSource(e.target.value as SourceKind | "")}
@@ -215,8 +143,8 @@ export function Export() {
       </section>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {PRESETS.map((p) => (
-          <PresetCard
+        {EXPORT_PRESETS.map((p) => (
+          <ExportPresetCard
             key={p.format}
             preset={p}
             from={from}
