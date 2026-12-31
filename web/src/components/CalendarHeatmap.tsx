@@ -15,11 +15,8 @@ const DOW_LABELS = ["Mon", "", "Wed", "", "Fri", "", ""];
 
 function calLevel(count: number, max: number): number {
   if (count <= 0 || max <= 0) return 0;
-  const ratio = count / max;
-  if (ratio <= 0.25) return 1;
-  if (ratio <= 0.5) return 2;
-  if (ratio <= 0.75) return 3;
-  return 4;
+  const r = count / max;
+  return r <= 0.25 ? 1 : r <= 0.5 ? 2 : r <= 0.75 ? 3 : 4;
 }
 
 export function CalendarHeatmap({
@@ -42,9 +39,7 @@ export function CalendarHeatmap({
     return Array.from(set).sort((a, b) => b - a);
   }, [days]);
 
-  const [selectedYear, setSelectedYear] = useState<"365d" | number>(() =>
-    defaultYear ?? "365d",
-  );
+  const [selectedYear, setSelectedYear] = useState<"365d" | number>(() => defaultYear ?? "365d");
 
   useEffect(() => {
     if (defaultYear !== undefined && defaultYear !== null) {
@@ -54,11 +49,11 @@ export function CalendarHeatmap({
     }
   }, [defaultYear, years]);
 
-  const { weeks, monthLabels, maxCount, totalInWindow } = useMemo(() => {
+  const { weeks, monthAtCol, maxCount, totalInWindow } = useMemo(() => {
     if (days.length === 0) {
       return {
         weeks: [] as Array<Array<DailyActivity | null>>,
-        monthLabels: [] as Array<{ col: number; label: string }>,
+        monthAtCol: new Map<number, string>(),
         maxCount: 1,
         totalInWindow: 0,
       };
@@ -82,7 +77,7 @@ export function CalendarHeatmap({
     start.setUTCDate(start.getUTCDate() - startDow);
 
     const cols: Array<Array<DailyActivity | null>> = [];
-    const labels: Array<{ col: number; label: string }> = [];
+    const rawLabels: Array<{ col: number; label: string }> = [];
     let lastMonth = -1;
     let max = 1;
     let total = 0;
@@ -91,31 +86,44 @@ export function CalendarHeatmap({
     while (cur <= end) {
       const colIdx = cols.length;
       const col: Array<DailyActivity | null> = [];
+      let colMonth: number | null = null;
       for (let i = 0; i < 7; i++) {
         if (cur >= startBound && cur <= end) {
           const iso = cur.toISOString().slice(0, 10);
           const entry = map.get(iso) ?? { date: iso, count: 0, ms_played: 0 };
           if (entry.count > max) max = entry.count;
           total += entry.count;
-          const m = cur.getUTCMonth();
-          if (i === 0 && m !== lastMonth) {
-            labels.push({ col: colIdx, label: MONTHS[m]! });
-            lastMonth = m;
-          }
+          if (colMonth === null) colMonth = cur.getUTCMonth();
           col.push(entry);
         } else {
           col.push(null);
         }
         cur.setUTCDate(cur.getUTCDate() + 1);
       }
+      if (colMonth !== null && colMonth !== lastMonth) {
+        rawLabels.push({ col: colIdx, label: MONTHS[colMonth]! });
+        lastMonth = colMonth;
+      }
       cols.push(col);
     }
-    return { weeks: cols, monthLabels: labels, maxCount: max, totalInWindow: total };
+
+    // Prevent label collisions (e.g., Dec at col 0 next to Jan at col 1).
+    const placed = new Map<number, string>();
+    for (let i = 0; i < rawLabels.length; i++) {
+      const item = rawLabels[i]!;
+      const next = rawLabels[i + 1];
+      if (next && next.col - item.col < 3) continue;
+      placed.set(item.col, item.label);
+    }
+
+    return { weeks: cols, monthAtCol: placed, maxCount: max, totalInWindow: total };
   }, [days, selectedYear]);
 
   if (weeks.length === 0) {
     return <div className="text-sm text-muted py-4">No daily activity in this range.</div>;
   }
+
+  const gridCols = { gridTemplateColumns: `32px repeat(${weeks.length}, minmax(0, 1fr))` };
 
   return (
     <div className="flex flex-col gap-2">
@@ -155,7 +163,11 @@ export function CalendarHeatmap({
                 <select
                   aria-label="Calendar year"
                   className="px-1.5 py-0.5 bg-bg border border-border text-muted hover:text-ink tabular text-xs cursor-pointer"
-                  value={typeof selectedYear === "number" && !years.slice(0, 4).includes(selectedYear) ? String(selectedYear) : ""}
+                  value={
+                    typeof selectedYear === "number" && !years.slice(0, 4).includes(selectedYear)
+                      ? String(selectedYear)
+                      : ""
+                  }
                   onChange={(e) => {
                     if (e.target.value) setSelectedYear(Number(e.target.value));
                   }}
@@ -193,49 +205,40 @@ export function CalendarHeatmap({
       </div>
 
       <div className="overflow-x-auto pb-1">
-        <div className="inline-flex flex-col gap-1">
-          <div className="flex items-center gap-1 pl-8 tabular text-xs text-muted h-4 relative">
-            {monthLabels.map((m) => (
-              <span
-                key={`${m.col}-${m.label}`}
-                className="absolute top-0"
-                style={{ left: `${32 + m.col * 16}px` }}
-              >
-                {m.label}
+        <div className="min-w-[680px] flex flex-col gap-1">
+          <div className="grid gap-1 items-end tabular text-xs text-muted" style={gridCols}>
+            <span />
+            {weeks.map((_, colIdx) => (
+              <span key={colIdx} className="leading-none overflow-visible whitespace-nowrap">
+                {monthAtCol.get(colIdx) ?? ""}
               </span>
             ))}
           </div>
-          <div className="inline-flex gap-1">
-            <div className="flex flex-col gap-1 w-7 shrink-0 tabular text-xs text-muted">
-              {DOW_LABELS.map((lbl, idx) => (
-                <span key={idx} className="h-3 leading-none flex items-center">
-                  {lbl}
-                </span>
-              ))}
+
+          {DOW_LABELS.map((dowLabel, rowIdx) => (
+            <div key={rowIdx} className="grid gap-1 items-center" style={gridCols}>
+              <span className="tabular text-xs text-muted leading-none">{dowLabel}</span>
+              {weeks.map((col, colIdx) => {
+                const cell = col[rowIdx];
+                if (!cell) return <div key={colIdx} className="w-full aspect-square" />;
+                const level = calLevel(cell.count, maxCount);
+                return (
+                  <button
+                    key={cell.date}
+                    type="button"
+                    aria-label={`${cell.date}: ${cell.count} plays`}
+                    onMouseEnter={() => setHovered(cell)}
+                    onMouseLeave={() => setHovered(null)}
+                    onClick={() => cell.count > 0 && onSelectDay?.(cell.date)}
+                    className={`w-full aspect-square border border-border-subtle ${
+                      cell.count > 0 ? "cursor-pointer" : "cursor-default"
+                    }`}
+                    style={{ backgroundColor: CAL_STEPS[level] }}
+                  />
+                );
+              })}
             </div>
-            {weeks.map((col, wIdx) => (
-              <div key={wIdx} className="flex flex-col gap-1">
-                {col.map((cell, dIdx) => {
-                  if (!cell) return <div key={dIdx} className="w-3 h-3" />;
-                  const level = calLevel(cell.count, maxCount);
-                  return (
-                    <button
-                      key={cell.date}
-                      type="button"
-                      aria-label={`${cell.date}: ${cell.count} plays`}
-                      onMouseEnter={() => setHovered(cell)}
-                      onMouseLeave={() => setHovered(null)}
-                      onClick={() => cell.count > 0 && onSelectDay?.(cell.date)}
-                      className={`w-3 h-3 border border-border-subtle ${
-                        cell.count > 0 ? "cursor-pointer" : "cursor-default"
-                      }`}
-                      style={{ backgroundColor: CAL_STEPS[level] }}
-                    />
-                  );
-                })}
-              </div>
-            ))}
-          </div>
+          ))}
         </div>
       </div>
     </div>
