@@ -6,6 +6,7 @@ members = [
     "crates/listenlog-core",
     "crates/listenlog-store-sqlite",
     "crates/listenlog-io",
+    "crates/listenlog-server",
     "crates/listenlog-cli",
 ]
 
@@ -27,10 +28,19 @@ expect_used = "deny"
 listenlog-core = { version = "0.3.0", path = "crates/listenlog-core" }
 listenlog-store-sqlite = { version = "0.3.0", path = "crates/listenlog-store-sqlite" }
 listenlog-io = { version = "0.3.0", path = "crates/listenlog-io" }
+listenlog-server = { version = "0.3.0", path = "crates/listenlog-server" }
 lastfm-api = { version = "0.1.0", path = "crates/lastfm-api" }
 listenbrainz-api = { version = "0.1.0", path = "crates/listenbrainz-api" }
 
 blake3 = { version = "1.8", default-features = false, features = ["std"] }
+axum = { version = "0.8", features = ["multipart"] }
+futures-util = "0.3"
+mime_guess = "2.0"
+rust-embed = "8.7"
+subtle = "2.6"
+tokio-stream = "0.1"
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", features = ["cors", "limit"] }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 clap = { version = "4.6", default-features = false, features = ["std", "derive", "env", "help", "usage", "error-context", "suggestions"] }
 crossterm = { version = "0.29", default-features = false, features = ["events"] }
@@ -45,6 +55,9 @@ serde = { version = "1.0", default-features = false, features = ["std", "derive"
 serde_json = { version = "1.0", default-features = false, features = ["std"] }
 tempfile = "3.27"
 thiserror = { version = "2.0", default-features = false, features = ["std"] }
+tokio = { version = "1.44", default-features = false, features = ["rt", "rt-multi-thread", "macros", "sync", "time", "signal", "fs", "io-util"] }
+toml = "0.8"
+http = "1.2"
 tracing = { version = "0.1", default-features = false, features = ["std", "attributes"] }
 tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "env-filter", "ansi"] }

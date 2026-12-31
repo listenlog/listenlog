@@ -1,0 +1,42 @@
+[package]
+name = "listenlog-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "../../README.md"
+description = "Self-hosted HTTP/SSE server, ListenBrainz-compatible live scrobbler, and embedded CAD Web Console for ListenLog."
+keywords = ["axum", "music", "scrobble", "listenbrainz", "sqlite"]
+categories = ["web-programming::http-server", "multimedia::audio"]
+
+[features]
+default = []
+embed-ui = ["dep:rust-embed", "dep:mime_guess"]
+
+[dependencies]
+axum.workspace = true
+blake3.workspace = true
+futures-util.workspace = true
+http.workspace = true
+listenlog-core.workspace = true
+listenlog-io.workspace = true
+listenlog-store-sqlite.workspace = true
+mime_guess = { workspace = true, optional = true }
+rust-embed = { workspace = true, optional = true }
+serde.workspace = true
+serde_json.workspace = true
+subtle.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-stream.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+tower.workspace = true
+
+[lints]
+workspace = true
