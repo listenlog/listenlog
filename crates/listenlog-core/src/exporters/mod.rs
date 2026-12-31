@@ -1,5 +1,6 @@
 mod formats;
 mod spotify;
+mod streaming;
 
 use chrono::{DateTime, NaiveDate, SecondsFormat};
 
@@ -10,6 +11,10 @@ pub use formats::{write_csv, write_json, write_listenbrainz_jsonl};
 pub use spotify::{
     SPOTIFY_CHUNK_SIZE, SpotifyExtendedExportRow, build_spotify_extended_rows,
     write_spotify_extended_chunk,
+};
+pub use streaming::{
+    CSV_HEADERS, JsonArrayStreamWriter, write_csv_chunk, write_csv_header,
+    write_listenbrainz_jsonl_chunk,
 };
 
 /// Evaluates export filters including `COALESCE(ms_played, default_ms) >= min_ms` (ADR-0006).

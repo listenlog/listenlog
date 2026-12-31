@@ -28,6 +28,12 @@ pub enum ProgressEvent {
         origin: String,
         message: String,
     },
+    JobCompleted {
+        summary: String,
+    },
+    JobFailed {
+        error: String,
+    },
 }
 
 /// Sink implemented by CLI (`indicatif`), TUI, or server SSE adapters to receive progress events.

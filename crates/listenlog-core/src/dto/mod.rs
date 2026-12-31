@@ -1,13 +1,30 @@
+mod events;
+mod insights;
 mod reports;
+mod server;
 
 use serde::{Deserialize, Serialize};
 
+pub use crate::dedupe::OverrideAction;
 pub use crate::model::{DedupeConfig, ExportFormat, MatchReason, SourceKind};
 pub use crate::progress::ProgressEvent;
+pub use events::{
+    EnrichmentStatus, EntityKind, JobAccepted, JobKind, JobStatus, JobStatusResponse,
+    NowPlayingState, ServerEvent,
+};
+pub use insights::{
+    ArtistSparkline, CircadianCell, ConcentrationStats, DailyActivity, DeltaBucket, DiscoveryMonth,
+    ExportPreview, LibraryInsights, ReasonCount, SessionStats, StreakSummary,
+};
 pub use reports::{
     ArtistAggregate, DedupeMatchSample, DedupeOverrideEntry, DedupeReport, DoctorReport,
     ExportConfig, ExportReport, ImportBatchReport, LibraryStats, ParseWarning, RankedCount,
     SourceBreakdown, TrackAggregate,
+};
+pub use server::{
+    ApiError, AuthSessionRequest, DedupeOverrideRequest, DedupeRequest, ExportRequest,
+    HealthResponse, ListenListItem, ListensPage, MonthlySourceBucket, SyncCredentialsUpdate,
+    SyncStatusEntry, SyncTriggerRequest,
 };
 
 /// Canonical deduplicated play materialized in `listens`.
@@ -97,5 +114,37 @@ mod ts_tests {
         RankedCount::export_all(&cfg).expect("export RankedCount");
         LibraryStats::export_all(&cfg).expect("export LibraryStats");
         DoctorReport::export_all(&cfg).expect("export DoctorReport");
+        OverrideAction::export_all(&cfg).expect("export OverrideAction");
+        ApiError::export_all(&cfg).expect("export ApiError");
+        AuthSessionRequest::export_all(&cfg).expect("export AuthSessionRequest");
+        HealthResponse::export_all(&cfg).expect("export HealthResponse");
+        MonthlySourceBucket::export_all(&cfg).expect("export MonthlySourceBucket");
+        ListenListItem::export_all(&cfg).expect("export ListenListItem");
+        ListensPage::export_all(&cfg).expect("export ListensPage");
+        JobAccepted::export_all(&cfg).expect("export JobAccepted");
+        JobKind::export_all(&cfg).expect("export JobKind");
+        JobStatus::export_all(&cfg).expect("export JobStatus");
+        JobStatusResponse::export_all(&cfg).expect("export JobStatusResponse");
+        SyncStatusEntry::export_all(&cfg).expect("export SyncStatusEntry");
+        SyncCredentialsUpdate::export_all(&cfg).expect("export SyncCredentialsUpdate");
+        SyncTriggerRequest::export_all(&cfg).expect("export SyncTriggerRequest");
+        DedupeRequest::export_all(&cfg).expect("export DedupeRequest");
+        DedupeOverrideRequest::export_all(&cfg).expect("export DedupeOverrideRequest");
+        ExportRequest::export_all(&cfg).expect("export ExportRequest");
+        NowPlayingState::export_all(&cfg).expect("export NowPlayingState");
+        EnrichmentStatus::export_all(&cfg).expect("export EnrichmentStatus");
+        EntityKind::export_all(&cfg).expect("export EntityKind");
+        ServerEvent::export_all(&cfg).expect("export ServerEvent");
+        ReasonCount::export_all(&cfg).expect("export ReasonCount");
+        DeltaBucket::export_all(&cfg).expect("export DeltaBucket");
+        ExportPreview::export_all(&cfg).expect("export ExportPreview");
+        CircadianCell::export_all(&cfg).expect("export CircadianCell");
+        DailyActivity::export_all(&cfg).expect("export DailyActivity");
+        StreakSummary::export_all(&cfg).expect("export StreakSummary");
+        DiscoveryMonth::export_all(&cfg).expect("export DiscoveryMonth");
+        SessionStats::export_all(&cfg).expect("export SessionStats");
+        ArtistSparkline::export_all(&cfg).expect("export ArtistSparkline");
+        ConcentrationStats::export_all(&cfg).expect("export ConcentrationStats");
+        LibraryInsights::export_all(&cfg).expect("export LibraryInsights");
     }
 }

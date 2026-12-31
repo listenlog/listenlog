@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::dto::{DeltaBucket, MonthlySourceBucket, ReasonCount};
 use crate::model::{DedupeConfig, ExportFormat, MatchReason, SourceKind};
 
 /// Non-fatal row-level parse warning captured during import.
@@ -33,6 +34,12 @@ pub struct ImportBatchReport {
     pub warnings: Vec<ParseWarning>,
     pub status: String,
     pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub earliest_utc: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub latest_utc: Option<i64>,
 }
 
 /// Sample merged event pair surfaced by `listenlog dedupe --show-samples`.
@@ -40,6 +47,12 @@ pub struct ImportBatchReport {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/generated/"))]
 pub struct DedupeMatchSample {
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub primary_raw_id: i64,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub merged_raw_id: i64,
     pub artist: String,
     pub track: String,
     pub primary_source: SourceKind,
@@ -71,6 +84,10 @@ pub struct DedupeReport {
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub duplicates_merged: u64,
     pub samples: Vec<DedupeMatchSample>,
+    #[serde(default)]
+    pub reason_counts: Vec<ReasonCount>,
+    #[serde(default)]
+    pub delta_histogram: Vec<DeltaBucket>,
 }
 
 /// Filter and duration parameters for `listenlog export`.
@@ -152,6 +169,9 @@ pub struct RankedCount {
     pub secondary: Option<String>,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub play_count: u64,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub total_ms: u64,
 }
 
 /// Aggregate library metrics emitted by `listenlog stats`.
@@ -164,11 +184,22 @@ pub struct LibraryStats {
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub canonical_listens: u64,
     pub dedupe_ratio: f64,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub total_ms_played: u64,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub unique_artists: u64,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub unique_tracks: u64,
     #[cfg_attr(feature = "ts", ts(type = "number | null"))]
     pub earliest_utc: Option<i64>,
     #[cfg_attr(feature = "ts", ts(type = "number | null"))]
     pub latest_utc: Option<i64>,
     pub sources: Vec<SourceBreakdown>,
+    #[serde(default)]
+    pub monthly_coverage: Vec<MonthlySourceBucket>,
     pub top_artists: Vec<RankedCount>,
     pub top_tracks: Vec<RankedCount>,
 }

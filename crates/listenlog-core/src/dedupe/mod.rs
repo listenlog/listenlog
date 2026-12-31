@@ -1,15 +1,20 @@
 mod cluster;
+mod diagnostics;
 pub mod fuzzy;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use crate::dto::{CanonicalListen, DedupeMatchSample};
+use crate::dto::{CanonicalListen, DedupeMatchSample, DeltaBucket, ReasonCount};
 use crate::model::{DedupeConfig, MatchReason, RawEvent, SourceKind};
 use cluster::{Cluster, materialize_cluster};
+use diagnostics::compute_dedupe_diagnostics;
 pub use fuzzy::jaro_winkler;
 
 /// Durable manual override action stored in `dedupe_overrides`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/generated/"))]
 pub enum OverrideAction {
     ForceMerge,
     ForceSplit,
@@ -45,6 +50,8 @@ pub struct DedupeOutput {
     pub samples: Vec<DedupeMatchSample>,
     pub raw_events_scanned: u64,
     pub duplicates_merged: u64,
+    pub reason_counts: Vec<ReasonCount>,
+    pub delta_histogram: Vec<DeltaBucket>,
 }
 
 /// Runs the single deterministic deduplication algorithm over `events`.
@@ -131,12 +138,15 @@ pub fn deduplicate(
     let raw_events_scanned = events.len() as u64;
     let canonical_count = materialized.len() as u64;
     let duplicates_merged = raw_events_scanned.saturating_sub(canonical_count);
+    let (reason_counts, delta_histogram) = compute_dedupe_diagnostics(&materialized);
 
     DedupeOutput {
         listens: materialized,
         samples,
         raw_events_scanned,
         duplicates_merged,
+        reason_counts,
+        delta_histogram,
     }
 }
 

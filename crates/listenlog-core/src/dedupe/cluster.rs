@@ -282,6 +282,8 @@ pub(super) fn materialize_cluster(
 
         if idx > 0 {
             samples.push(DedupeMatchSample {
+                primary_raw_id: primary.id.unwrap_or(0),
+                merged_raw_id: member.event.id.unwrap_or(0),
                 artist: listen.artist.clone(),
                 track: listen.track.clone(),
                 primary_source: primary.source,
