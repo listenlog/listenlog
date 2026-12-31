@@ -84,6 +84,7 @@ pub fn run_import(ctx: &RunContext, args: &ImportArgs) -> Result<(), CliError> {
                             error: None,
                             earliest_utc,
                             latest_utc,
+                            enabled: true,
                         });
                     }
                 }
@@ -109,6 +110,7 @@ pub fn run_import(ctx: &RunContext, args: &ImportArgs) -> Result<(), CliError> {
                         error: Some(msg),
                         earliest_utc: None,
                         latest_utc: None,
+                        enabled: true,
                     });
                 }
                 if args.fail_fast {

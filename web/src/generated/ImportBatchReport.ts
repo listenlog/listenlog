@@ -5,4 +5,4 @@ import type { SourceKind } from "./SourceKind";
 /**
  * Per-file/per-source import batch outcome.
  */
-export type ImportBatchReport = { batch_id: number | null, source: SourceKind | null, origin: string, events_read: number, events_inserted: number, events_skipped: number, warning_count: number, warnings: Array<ParseWarning>, status: string, error: string | null, earliest_utc?: number | null, latest_utc?: number | null, };
+export type ImportBatchReport = { batch_id: number | null, source: SourceKind | null, origin: string, events_read: number, events_inserted: number, events_skipped: number, warning_count: number, warnings: Array<ParseWarning>, status: string, error: string | null, earliest_utc?: number | null, latest_utc?: number | null, enabled: boolean, };

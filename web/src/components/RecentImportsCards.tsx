@@ -12,6 +12,7 @@ import type { ExportFormat } from "../generated/ExportFormat";
 import type { ImportBatchReport } from "../generated/ImportBatchReport";
 import type { SourceKind } from "../generated/SourceKind";
 import { startExport, triggerDirectDownload } from "../state/exportStore";
+import { BatchDeleteDialog, type DeleteGroupTarget } from "./BatchDeleteDialog";
 import { SourceBadge, sourceLabel } from "./SourceBadge";
 
 function serviceExportSpec(
@@ -56,6 +57,8 @@ interface ImportGroup {
   latestUtc: number | null;
   hasRunning: boolean;
   hasFailed: boolean;
+  enabled: boolean;
+  batchIds: number[];
   batches: ImportBatchReport[];
 }
 
@@ -106,10 +109,52 @@ export function RecentImportsCards({
   const [dlState, setDlState] = useState<
     Record<string, { busy: boolean; bytes: number; error: string | null }>
   >({});
+  const [mutatingKey, setMutatingKey] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteGroupTarget | null>(null);
   const artifacts = useQuery({
     queryKey: ["export-artifacts"],
     queryFn: api.exportArtifacts,
   });
+
+  async function refreshAfterMutation() {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ["imports"] }),
+      qc.invalidateQueries({ queryKey: ["import-files"] }),
+      qc.invalidateQueries({ queryKey: ["sync-status"] }),
+      qc.invalidateQueries({ queryKey: ["stats"] }),
+      qc.invalidateQueries({ queryKey: ["insights"] }),
+      qc.invalidateQueries({ queryKey: ["listens"] }),
+      qc.invalidateQueries({ queryKey: ["export-artifacts"] }),
+    ]);
+  }
+
+  async function handleToggleGroup(g: ImportGroup) {
+    if (g.batchIds.length === 0) return;
+    setMutatingKey(g.key);
+    try {
+      await api.toggleImportBatches({ batch_ids: g.batchIds, enabled: !g.enabled });
+      await refreshAfterMutation();
+    } finally {
+      setMutatingKey(null);
+    }
+  }
+
+  async function handleConfirmDelete(opts: { resetSync: boolean }) {
+    if (!deleteTarget) return;
+    setMutatingKey(deleteTarget.title);
+    try {
+      await api.deleteImportBatches({
+        batch_ids: deleteTarget.batchIds,
+        reset_sync_source:
+          opts.resetSync && deleteTarget.kind === "service" ? deleteTarget.source : null,
+        delete_upload_filename: deleteTarget.downloadName,
+      });
+      setDeleteTarget(null);
+      await refreshAfterMutation();
+    } finally {
+      setMutatingKey(null);
+    }
+  }
 
   async function triggerDownload(key: string, href: string, filename: string) {
     setDlState((prev) => ({ ...prev, [key]: { busy: true, bytes: 0, error: null } }));
@@ -158,10 +203,14 @@ export function RecentImportsCards({
           latestUtc: null,
           hasRunning: false,
           hasFailed: false,
+          enabled: false,
+          batchIds: [],
           batches: [],
         };
         map.set(info.key, g);
       }
+      if (b.batch_id != null) g.batchIds.push(b.batch_id);
+      if (b.enabled) g.enabled = true;
       g.totalRead += b.events_read;
       g.totalInserted += b.events_inserted;
       g.totalSkipped += b.events_skipped;
@@ -195,7 +244,12 @@ export function RecentImportsCards({
         const visibleBatches = showAll ? g.batches : g.batches.slice(0, 50);
 
         return (
-          <div key={g.key} className="p-3.5 bg-bg border border-border flex flex-col gap-2.5 text-sm">
+          <div
+            key={g.key}
+            className={`p-3.5 bg-bg border border-border flex flex-col gap-2.5 text-sm ${
+              !g.enabled ? "opacity-65" : ""
+            }`}
+          >
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div className="flex items-center gap-2 min-w-0 flex-wrap">
                 <span className="font-medium text-ink truncate">{g.title}</span>
@@ -210,22 +264,67 @@ export function RecentImportsCards({
                 )}
               </div>
 
-              <div className="flex items-center gap-2.5 shrink-0">
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
                 <span className="tabular text-xs text-muted">
                   +{fmtNum(g.totalInserted)} new · {fmtNum(g.totalRead)} read
                   {g.totalWarnings > 0 ? ` · ${fmtNum(g.totalWarnings)} warnings` : ""}
                 </span>
                 <span
                   className={`px-2 py-0.5 text-xs border ${
-                    g.hasRunning
-                      ? "border-accent text-accent"
-                      : g.hasFailed
-                        ? "border-err text-err"
-                        : "border-ok text-ok"
+                    !g.enabled
+                      ? "border-warn text-warn"
+                      : g.hasRunning
+                        ? "border-accent text-accent"
+                        : g.hasFailed
+                          ? "border-err text-err"
+                          : "border-ok text-ok"
                   }`}
                 >
-                  {g.hasRunning ? "Syncing" : g.hasFailed ? "Issues" : "Completed"}
+                  {!g.enabled
+                    ? "Disabled"
+                    : g.hasRunning
+                      ? "Syncing"
+                      : g.hasFailed
+                        ? "Issues"
+                        : "Completed"}
                 </span>
+                {g.batchIds.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={mutatingKey !== null}
+                      onClick={() => void handleToggleGroup(g)}
+                      className={`px-2.5 py-1 text-xs border cursor-pointer disabled:opacity-50 ${
+                        g.enabled
+                          ? "border-border bg-surface-alt text-muted hover:text-warn hover:border-warn"
+                          : "border-ok/60 bg-ok/10 text-ok hover:bg-ok/20"
+                      }`}
+                    >
+                      {mutatingKey === g.key
+                        ? "Rebuilding..."
+                        : g.enabled
+                          ? "Disable"
+                          : "Enable"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={mutatingKey !== null}
+                      onClick={() =>
+                        setDeleteTarget({
+                          title: g.title,
+                          kind: g.kind,
+                          source: g.source,
+                          downloadName: g.downloadName,
+                          batchIds: g.batchIds,
+                          totalInserted: g.totalInserted,
+                        })
+                      }
+                      className="px-2 py-1 text-xs border border-border bg-surface-alt text-muted hover:text-err hover:border-err disabled:opacity-50 cursor-pointer"
+                    >
+                      Delete
+                    </button>
+                  </>
+                )}
                 {(() => {
                   const dl = dlState[g.key];
                   if (g.downloadName) {
@@ -375,6 +474,12 @@ export function RecentImportsCards({
           </div>
         );
       })}
+      <BatchDeleteDialog
+        target={deleteTarget}
+        busy={mutatingKey !== null}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }

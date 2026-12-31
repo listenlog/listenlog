@@ -2,6 +2,7 @@
 
 //! SQLite WAL persistence, schema migrations, and canonical deduplication transactions for ListenLog.
 
+mod batch_ops;
 mod cursor;
 mod dedupe;
 mod error;

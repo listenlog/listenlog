@@ -13,6 +13,7 @@ pub mod routes_core;
 pub mod routes_export;
 pub mod routes_export_jobs;
 pub mod routes_import;
+pub mod routes_import_batches;
 pub mod routes_insights;
 pub mod routes_sync;
 pub mod scrobble;
@@ -107,6 +108,14 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route(
             "/imports/files/{filename}",
             get(uploads::download_import_file),
+        )
+        .route(
+            "/imports/batches/toggle",
+            put(routes_import_batches::put_toggle_import_batches),
+        )
+        .route(
+            "/imports/batches/delete",
+            post(routes_import_batches::post_delete_import_batches),
         )
         .layer(DefaultBodyLimit::disable());
 

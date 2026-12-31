@@ -24,8 +24,8 @@ pub use reports::{
 };
 pub use server::{
     ApiError, AuthSessionRequest, DedupeOverrideRequest, DedupeRequest, ExportRequest,
-    HealthResponse, ListenListItem, ListensPage, MonthlySourceBucket, SyncCredentialsUpdate,
-    SyncStatusEntry, SyncTriggerRequest,
+    HealthResponse, ImportBatchDeleteRequest, ImportBatchToggleRequest, ListenListItem,
+    ListensPage, MonthlySourceBucket, SyncCredentialsUpdate, SyncStatusEntry, SyncTriggerRequest,
 };
 
 /// Canonical deduplicated play materialized in `listens`.
@@ -132,6 +132,8 @@ mod ts_tests {
         DedupeRequest::export_all(&cfg).expect("export DedupeRequest");
         DedupeOverrideRequest::export_all(&cfg).expect("export DedupeOverrideRequest");
         ExportRequest::export_all(&cfg).expect("export ExportRequest");
+        ImportBatchToggleRequest::export_all(&cfg).expect("export ImportBatchToggleRequest");
+        ImportBatchDeleteRequest::export_all(&cfg).expect("export ImportBatchDeleteRequest");
         NowPlayingState::export_all(&cfg).expect("export NowPlayingState");
         EnrichmentStatus::export_all(&cfg).expect("export EnrichmentStatus");
         EntityKind::export_all(&cfg).expect("export EntityKind");

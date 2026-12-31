@@ -147,6 +147,7 @@ impl SqliteStore {
             error: None,
             earliest_utc,
             latest_utc,
+            enabled: true,
         })
     }
 
@@ -184,6 +185,7 @@ impl SqliteStore {
             error: Some(error_msg.to_string()),
             earliest_utc: None,
             latest_utc: None,
+            enabled: true,
         })
     }
 }

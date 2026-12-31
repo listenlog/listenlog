@@ -3,6 +3,10 @@ use serde::{Deserialize, Serialize};
 use crate::dto::{DeltaBucket, MonthlySourceBucket, ReasonCount};
 use crate::model::{DedupeConfig, ExportFormat, MatchReason, SourceKind};
 
+fn default_true() -> bool {
+    true
+}
+
 /// Non-fatal row-level parse warning captured during import.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -40,6 +44,8 @@ pub struct ImportBatchReport {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(type = "number | null"))]
     pub latest_utc: Option<i64>,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
 }
 
 /// Sample merged event pair surfaced by `listenlog dedupe --show-samples`.

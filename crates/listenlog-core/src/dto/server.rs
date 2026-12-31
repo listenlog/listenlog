@@ -188,3 +188,26 @@ pub struct ExportRequest {
     #[serde(default)]
     pub raw_only: Option<bool>,
 }
+
+/// Request body for `PUT /api/v1/imports/batches/toggle` (reversible soft-disable/enable).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/generated/"))]
+pub struct ImportBatchToggleRequest {
+    #[cfg_attr(feature = "ts", ts(type = "Array<number>"))]
+    pub batch_ids: Vec<i64>,
+    pub enabled: bool,
+}
+
+/// Request body for `POST /api/v1/imports/batches/delete` (permanent purge + dedupe rebuild).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/generated/"))]
+pub struct ImportBatchDeleteRequest {
+    #[cfg_attr(feature = "ts", ts(type = "Array<number>"))]
+    pub batch_ids: Vec<i64>,
+    #[serde(default)]
+    pub reset_sync_source: Option<SourceKind>,
+    #[serde(default)]
+    pub delete_upload_filename: Option<String>,
+}

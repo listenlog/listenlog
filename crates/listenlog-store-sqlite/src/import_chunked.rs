@@ -148,6 +148,7 @@ impl SqliteStore {
             error: None,
             earliest_utc,
             latest_utc,
+            enabled: true,
         })
     }
 }

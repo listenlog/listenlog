@@ -167,6 +167,7 @@ Canonical exported types:
   - `SyncTriggerRequest { account?: String, full?: bool, no_dedupe?: bool }` *(never accepts `base_url`)*
   - `DedupeRequest { window_secs?: u64, grace_secs?: u64, same_source_secs?: u64, coalesce_paused_secs?: u64, fuzzy?: bool, fuzzy_threshold?: f64, save_defaults?: bool }`
   - `DedupeOverrideRequest { raw_event_id_a: i64, raw_event_id_b: i64, action: OverrideAction }`
+  - `ImportBatchToggleRequest { batch_ids: Vec<i64>, enabled: bool }` & `ImportBatchDeleteRequest { batch_ids: Vec<i64>, reset_sync_source?: SourceKind, delete_upload_filename?: String }`
   - `ExportRequest { format: ExportFormat, from?: String, to?: String, sources?: Vec<SourceKind>, min_ms?: u64, default_ms?: u64, exclude_skipped?: bool, raw_only?: bool }`
   - `ExportPreview { listens_count: u64, estimated_bytes: u64 }`
   - `ExportArtifact { id: String, fingerprint: String, format: ExportFormat, filename: String, label: String, listens_count: u64, byte_size: u64, created_at_utc: i64, fresh: bool }`
@@ -212,7 +213,9 @@ Regeneration gate: `cargo test -p listenlog-core --features ts export_bindings`.
 - `GET  /api/v1/listens` — Keyset-paginated `200 ListensPage`:
   - Query params: `cursor` (opaque base64url `(sort_key, id)`), `limit` (default `100`, max `500`), `sort` (`started_at_desc` default | `started_at_asc`), `q` (case-insensitive substring over `artist`, `track`, `album`), `artist` (`artist_norm` exact match), repeatable `source`, `from`, `to` *(Phase 3b adds `album` = `album_norm` exact match)*.
 - `GET  /api/v1/listens/:id/sources` — Returns `200 ListenProvenance` (or `404`).
-- `GET  /api/v1/imports` — Returns `200 Vec<ImportBatchReport>` (recent batches & bounded warnings).
+- `GET  /api/v1/imports` — Returns `200 Vec<ImportBatchReport>` (recent batches & bounded warnings, including `enabled` flag).
+- `PUT  /api/v1/imports/batches/toggle` — Body `ImportBatchToggleRequest`; toggles `import_batches.enabled` (soft-disable/re-enable) and rebuilds canonical `listens` via `run_dedupe` → `200 DedupeReport`.
+- `POST /api/v1/imports/batches/delete` — Body `ImportBatchDeleteRequest`; permanently deletes `raw_events` and `import_batches` for the specified batch IDs, optionally resets `sync_state` for a service and removes a retained upload file, and rebuilds `listens` via `run_dedupe` → `200 DedupeReport`.
 - `GET  /api/v1/imports/files` — Returns `200 Vec<String>` of retained uploaded filenames in `<db_dir>/uploads/`.
 - `GET  /api/v1/imports/files/:filename` — Streams a retained uploaded file from `<db_dir>/uploads/` (`Content-Disposition: attachment`; rejects path traversal with `400`, missing file with `404`).
 - `POST /api/v1/imports` — `multipart/form-data` (`files[]`, optional `source`, `no_dedupe`), streamed directly to disk (max `--max-upload-mb`, zip-bomb cap `512 MiB` decompressed / `1,000` entries; max `1` concurrent import job → `409 Conflict`, `413` on size cap), retained in `<db_dir>/uploads/<filename>` for re-download, and parsed in parallel (up to 4 files) → `202 Accepted` with `JobAccepted`.

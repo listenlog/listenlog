@@ -3,12 +3,13 @@ use rusqlite::{Connection, TransactionBehavior};
 use crate::error::StoreError;
 
 /// Current forward-only schema version managed via `PRAGMA user_version`.
-pub const CURRENT_SCHEMA_VERSION: u32 = 4;
+pub const CURRENT_SCHEMA_VERSION: u32 = 5;
 
 const MIGRATION_0001: &str = include_str!("../migrations/0001_init.sql");
 const MIGRATION_0002: &str = include_str!("../migrations/0002_phase3a_indexes.sql");
 const MIGRATION_0003: &str = include_str!("../migrations/0003_import_batch_index.sql");
 const MIGRATION_0004: &str = include_str!("../migrations/0004_stats_covering_indexes.sql");
+const MIGRATION_0005: &str = include_str!("../migrations/0005_import_batch_enabled.sql");
 
 /// Role-differentiated SQLite page-cache profile protecting the `< 35 MB` server RSS budget.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,6 +114,10 @@ pub(crate) fn run_migrations(conn: &mut Connection) -> Result<u32, StoreError> {
     if tx_ver < 4 {
         tx.execute_batch(MIGRATION_0004)?;
         tx.pragma_update(None, "user_version", 4u32)?;
+    }
+    if tx_ver < 5 {
+        tx.execute_batch(MIGRATION_0005)?;
+        tx.pragma_update(None, "user_version", 5u32)?;
     }
     tx.commit()?;
     Ok(CURRENT_SCHEMA_VERSION)

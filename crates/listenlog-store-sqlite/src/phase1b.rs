@@ -397,9 +397,11 @@ impl SqliteStore {
 
         let orphaned_raw_events: u64 = self.conn.query_row(
             "SELECT COUNT(*) FROM raw_events r
-             WHERE NOT EXISTS (
-                 SELECT 1 FROM listen_sources ls WHERE ls.raw_event_id = r.id
-             )",
+             JOIN import_batches b ON b.id = r.import_batch_id
+             WHERE b.enabled = 1
+               AND NOT EXISTS (
+                   SELECT 1 FROM listen_sources ls WHERE ls.raw_event_id = r.id
+               )",
             [],
             |row| row.get::<_, i64>(0),
         )? as u64;

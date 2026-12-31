@@ -151,11 +151,14 @@ impl SqliteStore {
 
     fn load_all_raw_events(&self) -> Result<Vec<RawEvent>, StoreError> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, source, source_event_hash, started_at_utc, ended_at_utc, ms_played,
-                    skipped, artist_raw, album_raw, track_raw, artist_norm, track_norm,
-                    spotify_uri, yt_video_id, recording_mbid, release_mbid, artist_mbid
-             FROM raw_events
-             ORDER BY started_at_utc ASC, id ASC",
+            "SELECT r.id, r.source, r.source_event_hash, r.started_at_utc, r.ended_at_utc,
+                    r.ms_played, r.skipped, r.artist_raw, r.album_raw, r.track_raw,
+                    r.artist_norm, r.track_norm, r.spotify_uri, r.yt_video_id,
+                    r.recording_mbid, r.release_mbid, r.artist_mbid
+             FROM raw_events r
+             JOIN import_batches b ON b.id = r.import_batch_id
+             WHERE b.enabled = 1
+             ORDER BY r.started_at_utc ASC, r.id ASC",
         )?;
 
         let rows = stmt.query_map([], |row| {

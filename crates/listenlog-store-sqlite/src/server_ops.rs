@@ -44,11 +44,13 @@ impl SqliteStore {
         Ok(changed as u64)
     }
 
-    /// Counts `raw_events` not referenced in `listen_sources` (for startup orphan recovery).
+    /// Counts enabled `raw_events` not referenced in `listen_sources` (for startup orphan recovery).
     pub fn count_orphaned_raw_events(&self) -> Result<u64, StoreError> {
         let count: i64 = self.conn.query_row(
             "SELECT COUNT(*) FROM raw_events r
-             WHERE NOT EXISTS (SELECT 1 FROM listen_sources ls WHERE ls.raw_event_id = r.id)",
+             JOIN import_batches b ON b.id = r.import_batch_id
+             WHERE b.enabled = 1
+               AND NOT EXISTS (SELECT 1 FROM listen_sources ls WHERE ls.raw_event_id = r.id)",
             [],
             |r| r.get(0),
         )?;
@@ -106,7 +108,8 @@ impl SqliteStore {
             "SELECT b.id, b.source, b.origin, b.events_read, b.events_inserted,
                     b.events_skipped, b.warning_count, b.status,
                     (SELECT MIN(re.started_at_utc) FROM raw_events re WHERE re.import_batch_id = b.id),
-                    (SELECT MAX(re.started_at_utc) FROM raw_events re WHERE re.import_batch_id = b.id)
+                    (SELECT MAX(re.started_at_utc) FROM raw_events re WHERE re.import_batch_id = b.id),
+                    b.enabled
              FROM import_batches b
              ORDER BY b.id DESC
              LIMIT ?1",
@@ -123,6 +126,7 @@ impl SqliteStore {
                 row.get::<_, String>(7)?,
                 row.get::<_, Option<i64>>(8)?,
                 row.get::<_, Option<i64>>(9)?,
+                row.get::<_, i64>(10)? != 0,
             ))
         })?;
 
@@ -147,6 +151,7 @@ impl SqliteStore {
                 status,
                 earliest_utc,
                 latest_utc,
+                enabled,
             ) = r?;
             let warnings = if warning_count > 0 {
                 warn_stmt
@@ -174,6 +179,7 @@ impl SqliteStore {
                 error: None,
                 earliest_utc,
                 latest_utc,
+                enabled,
             });
         }
         Ok(reports)

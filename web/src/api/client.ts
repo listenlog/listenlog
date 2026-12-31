@@ -9,7 +9,9 @@ import type { ExportJobResponse } from "../generated/ExportJobResponse";
 import type { ExportPreview } from "../generated/ExportPreview";
 import type { ExportRequest } from "../generated/ExportRequest";
 import type { HealthResponse } from "../generated/HealthResponse";
+import type { ImportBatchDeleteRequest } from "../generated/ImportBatchDeleteRequest";
 import type { ImportBatchReport } from "../generated/ImportBatchReport";
+import type { ImportBatchToggleRequest } from "../generated/ImportBatchToggleRequest";
 import type { JobAccepted } from "../generated/JobAccepted";
 import type { JobStatusResponse } from "../generated/JobStatusResponse";
 import type { LibraryInsights } from "../generated/LibraryInsights";
@@ -123,6 +125,16 @@ export const api = {
   listenSources: (id: number) => apiFetch<ListenProvenance>(`/api/v1/listens/${id}/sources`),
   imports: () => apiFetch<ImportBatchReport[]>("/api/v1/imports"),
   importFiles: () => apiFetch<string[]>("/api/v1/imports/files"),
+  toggleImportBatches: (body: ImportBatchToggleRequest) =>
+    apiFetch<DedupeReport>("/api/v1/imports/batches/toggle", {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  deleteImportBatches: (body: ImportBatchDeleteRequest) =>
+    apiFetch<DedupeReport>("/api/v1/imports/batches/delete", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   uploadImports: (
     files: File[],
     source: string,
