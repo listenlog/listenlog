@@ -75,9 +75,22 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
+      - name: Install Bun (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          if ! command -v bun >/dev/null 2>&1; then
+            curl -fsSL https://bun.sh/install | bash
+            echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
+          fi
+      - name: Install Bun (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command bun -ErrorAction SilentlyContinue)) {
+            irm bun.sh/install.ps1 | iex
+            "$env:USERPROFILE\.bun\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
       - name: Build embedded Web Console
         working-directory: web
         run: |
@@ -87,7 +100,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@v2
       - name: Build listenlog-cli (embed-ui)
         run: cargo build --release --target ${{ matrix.target }} -p listenlog-cli --features embed-ui
       - name: Package archive (Unix)
