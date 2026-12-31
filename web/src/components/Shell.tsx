@@ -98,9 +98,9 @@ export function Shell() {
   }
 
   const navBase =
-    "px-2.5 py-1.5 text-sm font-medium border-b-2 border-transparent text-muted hover:text-ink transition-colors";
+    "px-3 py-1.5 text-sm font-medium border-b-2 border-transparent text-muted hover:text-ink hover:bg-surface-alt transition-colors";
   const navActive =
-    "px-2.5 py-1.5 text-sm font-medium border-b-2 border-accent text-ink";
+    "px-3 py-1.5 text-sm font-semibold border-b-2 border-accent text-accent bg-accent/12";
 
   return (
     <div className="flex flex-col h-full bg-bg text-ink">

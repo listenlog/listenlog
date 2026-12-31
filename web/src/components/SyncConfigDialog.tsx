@@ -18,6 +18,8 @@ export function SyncConfigDialog({
   const [baseUrl, setBaseUrl] = useState("");
   const [token, setToken] = useState("");
   const [apiKey, setApiKey] = useState("");
+  const [apiSecret, setApiSecret] = useState("");
+  const [sessionKey, setSessionKey] = useState("");
   const [credMsg, setCredMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -26,6 +28,8 @@ export function SyncConfigDialog({
       setBaseUrl(target.base_url ?? "");
       setToken("");
       setApiKey("");
+      setApiSecret("");
+      setSessionKey("");
       setCredMsg(null);
     }
   }, [target]);
@@ -41,8 +45,8 @@ export function SyncConfigDialog({
         account: account || null,
         base_url: src === "koito" ? baseUrl || null : null,
         api_key: src === "lastfm" ? apiKey || null : null,
-        api_secret: null,
-        session_key: null,
+        api_secret: src === "lastfm" ? apiSecret || null : null,
+        session_key: src === "lastfm" ? sessionKey || null : null,
         token: src !== "lastfm" ? token || null : null,
       });
       await qc.invalidateQueries({ queryKey: ["sync-status"] });
@@ -53,7 +57,7 @@ export function SyncConfigDialog({
   }
 
   const inputCls =
-    "w-full px-3 py-2 bg-bg border border-border text-ink text-sm focus:outline-none focus:border-accent";
+    "w-full px-3 py-2 bg-bg border border-border text-ink tabular text-sm focus:outline-none focus:border-accent";
 
   return (
     <Dialog.Root open={target !== null} onOpenChange={(open) => !open && onClose()}>
@@ -91,16 +95,38 @@ export function SyncConfigDialog({
                 </label>
               )}
               {target.source === "lastfm" ? (
-                <label className="flex flex-col gap-1 text-xs text-muted">
-                  API Key (leave blank to keep existing / .env)
-                  <input
-                    type="password"
-                    className={inputCls}
-                    placeholder="Last.fm API Key"
-                    value={apiKey}
-                    onChange={(e) => setApiKey(e.target.value)}
-                  />
-                </label>
+                <>
+                  <label className="flex flex-col gap-1 text-xs text-muted">
+                    API Key (leave blank to keep existing / .env)
+                    <input
+                      type="password"
+                      className={inputCls}
+                      placeholder="LASTFM_API_KEY"
+                      value={apiKey}
+                      onChange={(e) => setApiKey(e.target.value)}
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-xs text-muted">
+                    API Secret (required for private profiles)
+                    <input
+                      type="password"
+                      className={inputCls}
+                      placeholder="LASTFM_API_SECRET"
+                      value={apiSecret}
+                      onChange={(e) => setApiSecret(e.target.value)}
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-xs text-muted">
+                    Session Key (required for private profiles — or run `listenlog auth lastfm`)
+                    <input
+                      type="password"
+                      className={inputCls}
+                      placeholder="LASTFM_SESSION_KEY"
+                      value={sessionKey}
+                      onChange={(e) => setSessionKey(e.target.value)}
+                    />
+                  </label>
+                </>
               ) : (
                 <label className="flex flex-col gap-1 text-xs text-muted">
                   API Token (leave blank to keep existing)

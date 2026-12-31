@@ -71,12 +71,12 @@ pub(crate) fn map_lastfm_err(err: LastfmError) -> IoError {
     map_lastfm_err_with_hint(err, false)
 }
 
-fn map_lastfm_err_with_hint(err: LastfmError, missing_session: bool) -> IoError {
+fn map_lastfm_err_with_hint(err: LastfmError, _missing_session: bool) -> IoError {
     match err {
         LastfmError::Interrupted => IoError::Interrupted,
         LastfmError::Http(msg) => IoError::Http(msg),
-        LastfmError::Api { code: 17, message } if missing_session => IoError::Api(format!(
-            "Last.fm error 17: {message} — profile is private; run `listenlog auth lastfm` to obtain LASTFM_SESSION_KEY"
+        LastfmError::Api { code: 17, message } => IoError::Api(format!(
+            "Last.fm error 17: {message} — private profiles require API Key, API Secret (LASTFM_API_SECRET), and Session Key (LASTFM_SESSION_KEY). Add them in Configure or run `listenlog auth lastfm`."
         )),
         other => IoError::Api(other.to_string()),
     }
