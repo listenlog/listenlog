@@ -9,6 +9,7 @@ members = [
     "crates/listenlog-server",
     "crates/listenlog-cli",
 ]
+exclude = ["crates/listenlog-desktop"]
 
 [workspace.package]
 version = "0.3.0"

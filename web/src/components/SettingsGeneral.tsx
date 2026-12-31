@@ -4,6 +4,7 @@ import {
   type ThemeSetting,
   type TimeMode,
 } from "../state/prefs";
+import { DesktopConnectionCard } from "./DesktopConnectionCard";
 
 function SegmentedRow<T extends string>({
   title,
@@ -58,7 +59,9 @@ export function SettingsGeneral() {
   } = usePrefs();
 
   return (
-    <section className="p-5 panel flex flex-col gap-2">
+    <div className="flex flex-col gap-4">
+      <DesktopConnectionCard />
+      <section className="p-5 panel flex flex-col gap-2">
       <div>
         <h2 className="section-label m-0">General &amp; Display</h2>
         <p className="text-xs text-muted m-0 mt-1">
@@ -103,6 +106,7 @@ export function SettingsGeneral() {
           onChange={setDefaultRange}
         />
       </div>
-    </section>
+      </section>
+    </div>
   );
 }

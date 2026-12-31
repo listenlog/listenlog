@@ -1,5 +1,6 @@
 # Rust
 /target/
+**/target/**
 **/*.rs.bk
 
 # Local databases & test exports (never commit personal listening history!)
