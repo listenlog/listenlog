@@ -447,7 +447,7 @@ fn append_listen_where(sql: &mut String, filter: &ListenQueryFilter) -> Vec<SqlV
         sql.push_str(
             " AND EXISTS (
                 SELECT 1 FROM listen_sources ls
-                JOIN raw_events re ON re.id = ls.raw_event_id
+                CROSS JOIN raw_events re ON re.id = ls.raw_event_id
                 WHERE ls.listen_id = l.id AND re.source = ?
               )",
         );

@@ -270,7 +270,7 @@ fn append_sources_and_bounds(
         sql.push_str(&format!(
             " AND EXISTS (
                 SELECT 1 FROM listen_sources ls
-                JOIN raw_events re ON re.id = ls.raw_event_id
+                CROSS JOIN raw_events re ON re.id = ls.raw_event_id
                 WHERE ls.listen_id = l.id AND re.source IN ({placeholders})
               )"
         ));

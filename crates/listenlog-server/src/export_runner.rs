@@ -191,6 +191,7 @@ async fn write_flat_artifact(
             total: Some(total_est.max(written)),
             message: Some(label.to_string()),
         });
+        tokio::task::yield_now().await;
     }
 
     if cfg.format == ExportFormat::Json {
