@@ -24,6 +24,7 @@
 *.swp
 .env
 .env.local
+credentials.toml
 
 # gaugeblock derived runtime state (canonical config, storypole tickets/plans, and miter/*.toml stay tracked)
 .gaugeblock/spool/

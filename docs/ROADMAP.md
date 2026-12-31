@@ -44,24 +44,33 @@ Goal: Measure real-world dedupe residuals, add opt-in fuzzy matching + durable o
 - [ ] Optional `--include-podcasts` support for Spotify Extended (deferred P3: `LL-17`)
 
 ## Phase 3a — Server, Live Scrobbler & Core CAD Web Console (`v0.4.0`)
-Goal: Always-on self-hosted hub and flight-instrument web console MVP.
-- **`listenlog-server` (`axum`)**:
-  - Dedicated single SQLite writer actor + `SQLITE_OPEN_READ_ONLY` read pool + keyset-paginated streaming exports
-  - REST + SSE endpoints (`/api/v1/*`) with mandatory bearer auth on non-loopback binds
-  - Opt-in ListenBrainz-compatible scrobble ingestion (`/1/submit-listens`, `/1/validate-token`) with partitioned incremental dedupe
-  - Single-binary deployment via `rust-embed`
+Goal: Always-on self-hosted hub and flight-instrument web console MVP ([ADR 0008](decisions/0008-server-architecture-and-security-model.md)).
+- **`listenlog-store-sqlite` & `listenlog-io`**:
+  - `ConnectionProfile` (`CliBulk = -16000`, `ServerWriter = -4000`, `ServerReader = -2000`), `SqliteStore::open_read_only`, keyset-paginated listen/export queries, and `0002_phase3a_indexes.sql`
+  - Refactor `listenlog-io` remote API sync (`lastfm-api` / `listenbrainz-api`) to async `reqwest`
+- **`listenlog-server` (`axum` library crate, `server` feature on `listenlog-cli`)**:
+  - Single dedicated SQLite writer thread (`mpsc` cap `64`, `503 Retry-After`) + 2 persistent `SQLITE_OPEN_READ_ONLY` connections (`<= 8 MiB` cache) + temp-file spooled uploads/ZIP exports & chunked streaming JSONL/CSV/JSON exports
+  - REST + SSE endpoints (`/api/v1/*`, `/api/v1/events`, `/api/v1/sync/*`, `/api/v1/dedupe/overrides`) with dual-mode Bearer + `HttpOnly; SameSite=Strict` cookie auth on non-loopback, `Host`/`Origin` CSRF guard on loopback, sibling `0600` `credentials.toml`, `--no-ui` headless mode, and `--cors-origin` decoupled frontend support
+  - Opt-in ListenBrainz-compatible scrobble ingestion (`/1/submit-listens`, `/1/validate-token`) with debounced single deterministic `run_dedupe` and in-memory `NOW PLAYING` SSE push
+  - Single-binary deployment via `rust-embed` (`embed-ui` fallback for headless Cargo builds) + Docker/Litestream S3/R2 deployment guide
 - **Web Console (`web/`)**:
-  - `Vite` + `TypeScript 7.1` + `TanStack` (Table/Virtual/Query/Router) + `Base UI`
+  - `bun` + latest `React` + latest `Vite` + `TypeScript 7.1` (`tsc`) + `TanStack` (Table/Virtual/Query/Router) + `Base UI`
   - CAD / Flight Instrument design system (`DESIGN.md`) consuming `ts-rs` bindings from `web/src/generated/`
-  - Core views: Instrument Deck, Flight Log + Provenance Drawer, Ingest & Sync Bay, Dedupe Workbench, Export Bay
+  - Core views: Instrument Deck, Flight Log + Provenance Drawer, Ingest & Sync Bay (with credential config & "Sync Now"), Dedupe Workbench (with overrides), Export Bay, live `NOW PLAYING` strip, and non-loopback token unlock modal
 
-## Phase 3b — Decentralized Media Enrichment & Rich Context (`v0.5.0` → `v1.0.0`)
-Goal: Rich artwork and musical context in the Web Console with zero centralized ListenLog backend and local-first privacy ([ADR 0007](decisions/0007-decentralized-media-enrichment-and-local-cache.md)).
-- **`listenlog-io` (`listenlog_io::media`)**:
-  - Open-first provider cascade (MusicBrainz, Cover Art Archive, ListenBrainz Metadata/MBID Mapper/Similar Artists, Wikidata/Wikipedia) + zero-key fallbacks (Spotify oEmbed, YouTube thumbnails, Deezer) + optional BYOK (`LASTFM_API_KEY`, `FANARTTV_API_KEY`)
-  - Coalesced per-provider rate-limited enrichment worker, magic-byte validation, sibling content-addressed `media/` cache with LRU disk cap
+## Phase 3b — Decentralized Media Enrichment & Entity Views (`v0.5.0`)
+Goal: Local-first artwork and entity metadata in the Web Console with zero centralized ListenLog backend, zero SSRF, and lean FIFO caching ([ADR 0007](decisions/0007-decentralized-media-enrichment-and-local-cache.md)).
+- **`listenlog-core` & `listenlog-io` (`listenlog_io::media`)**:
+  - `normalize_album_key` and Phase 3b `ts-rs` DTOs (`ArtistContext`, `AlbumContext`, `MediaAssetRef`, `EnrichReport`, plus `artist_norm`/`album_norm`/`image_hash` on aggregates and `DoctorReport` media fields)
+  - Extend `listenbrainz-api` (MBID Mapper/Metadata) and `lastfm-api` (artist bios/tags), and implement Medium-MVP `MediaProvider` cascade: Tier 1 (`listenbrainz-api`, Cover Art Archive, Wikidata/Wikimedia Commons), Tier 2 (Deezer public API), Tier 3 (optional `lastfm-api` BYOK)
+  - Bounded coalesced background queue (`256`), per-provider rate limiters, magic-byte validation (`<= 2 MiB`), atomic `.tmp` + rename writes, and sibling `media/` FIFO cache (`500 MiB` default, excluding pinned overrides)
 - **`listenlog-store-sqlite`, `listenlog-server` & `listenlog-cli`**:
-  - Forward-only migration for `media_assets`, `entity_enrichment`, and `entity_overrides`
-  - Local media proxy (`/api/v1/media/:hash`), entity context/refresh/override endpoints, `--offline` toggle, and `listenlog enrich` CLI pre-warmer
+  - Forward-only migration (`0003_phase3b_enrichment.sql`) adding `listens.album_norm`, `media_assets`, `entity_enrichment`, and `entity_overrides`
+  - Zero-write local media proxy (`/api/v1/media/:hash`), `/api/v1/artists`, `/api/v1/tracks`, query-param entity lookup/refresh/UUID-override/local-image-upload endpoints, `--offline` toggle, `doctor` media reconciliation, and `listenlog enrich` CLI pre-warmer
 - **Web Console (`web/`)**:
-  - Subtle thumbnails in lists/cards, dedicated Artist & Album detail views, rich Provenance/Entity drawers, deterministic CAD geometric/monogram placeholders, and inline match override controls
+  - `24px`/`32px` thumbnails in lists/cards, dedicated Artist & Album detail views, metadata drawers, deterministic CAD geometric/monogram placeholders (`FETCH`/`OFFLINE`/`UNMATCHED`/`ERR`), and inline UUID/local-upload override dialog
+
+## `v1.0.0` Graduation Criteria
+- Zero open P0/P1 defects across CLI, TUI, `listenlog-server`, and Web Console
+- Verified `< 35 MB` idle server RSS and `>= 50k` events/s bulk import benchmarks
+- Complete Litestream S3/R2 restore-and-replicate soak test and published `lastfm-api` / `listenbrainz-api` crates

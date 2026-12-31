@@ -2,51 +2,68 @@
 
 ## 1. Workspace & Crate Topology
 
-ListenLog is a 4-crate Cargo workspace from Day 1 (with `listenlog-server` added in Phase 3) with strict unidirectional dependency edges:
+ListenLog is a Cargo workspace with strict unidirectional dependency edges (6 crates in Phases 1–2, plus `listenlog-server` as the 7th crate in Phase 3a):
 
 ```text
 listenlog-core   (pure domain, normalization, dedupe, streaming codecs, ProgressSink, ts-rs DTOs)
        ▲
-       ├──────────────────────────┐
-       │                          │
-listenlog-store-sqlite     listenlog-io
-(rusqlite, migrations,     (multi-ZIP reader/writer, fs discovery,
- queries, dedupe runner)    Last.fm & ListenBrainz/Koito HTTP sync,
-                            Phase 3b decentralized media enrichment)
-       ▲                          ▲
-       └───────────┬──────────────┘
-                   │
-       ┌───────────┴───────────┐
-       │                       │
- listenlog-cli          listenlog-server  (Phase 3)
- (clap, indicatif,      (axum REST/SSE, /1/submit-listens,
-  optional ratatui)      single writer actor, rust-embed Vite bundle)
+       ├──────────────────────────────────────┐
+       │                                      │
+listenlog-store-sqlite                 listenlog-io  ──► lastfm-api, listenbrainz-api
+(rusqlite, migrations,                 (multi-ZIP reader/writer, fs discovery,
+ ConnectionProfile, queries,            async Last.fm & ListenBrainz/Koito HTTP sync,
+ dedupe runner)                         Phase 3b decentralized media enrichment)
+       ▲                                      ▲
+       └──────────────────┬───────────────────┘
+                          │
+                 listenlog-server  (Phase 3a library crate)
+                 (axum REST/SSE, /1/submit-listens,
+                  single writer actor, rust-embed Vite bundle)
+                          ▲
+                          │  (optional `server` feature, default on)
+                    listenlog-cli  (primary `listenlog` binary)
+                    (clap, indicatif, optional `tui` & `server` features)
 ```
 
 ### Purity & Boundary Rules
 1. **`listenlog-core`** MUST NOT depend on `rusqlite`, `tokio`, `reqwest`, `axum`, `zip`, `clap`, `indicatif`, or `std::fs` / `std::net`.
    - All parsers operate on `std::io::Read` or byte slices; all serializers operate on `std::io::Write` (emitting JSON/JSONL/CSV streams — `listenlog-io` wraps JSON chunks into `.zip` archives).
    - `trait ProgressSink` and `ProgressEvent` live in `listenlog-core` so both `listenlog-store-sqlite` (dedupe progress) and `listenlog-io` (import/sync/export progress) emit uniform progress telemetry.
-2. **`listenlog-store-sqlite`** owns all SQLite pragmas, embedded forward-only migrations (`PRAGMA user_version`), bulk inserts, queries, and materialized deduplication transactions using synchronous `rusqlite` (`bundled` feature).
-3. **`listenlog-io`** owns multi-ZIP traversal, file discovery, ZIP creation, and orchestration over the standalone vendor HTTP client crates (`lastfm-api` and `listenbrainz-api`, which have zero workspace dependencies and are independently publishable to crates.io).
-4. **`listenlog-cli`** is the primary binary (`listenlog`).
-5. **`listenlog-server`** *(Phase 3)* enforces a **single dedicated SQLite writer thread/actor** (bounded `mpsc` channel, `BEGIN IMMEDIATE`, 5k–10k row chunked commits) plus a separate `SQLITE_OPEN_READ_ONLY` (`PRAGMA query_only = ON`) pool. Streaming exports use short-lived keyset-paginated read queries (e.g., 5k rows/chunk) so HTTP downloads never pin WAL snapshots.
+2. **`listenlog-store-sqlite`** owns all SQLite pragmas (`ConnectionProfile`), embedded forward-only migrations (`PRAGMA user_version`), bulk inserts, keyset/aggregate queries, and materialized deduplication transactions using synchronous `rusqlite` (`bundled` feature).
+3. **`listenlog-io`** owns multi-ZIP traversal, file discovery, ZIP creation, async remote API sync orchestration (refactored to async `reqwest` in Phase 3a with an async `on_page` callback; `listenlog-cli` adds an unconditional `tokio` current-thread runtime to drive `sync`/`auth`) over the standalone vendor HTTP client crates (`lastfm-api` and `listenbrainz-api`, which have zero workspace dependencies, are independently publishable to crates.io, and are extended with metadata lookup methods in Phase 3b), and Phase 3b media enrichment (`listenlog_io::media`).
+4. **`listenlog-server`** *(Phase 3a library crate; see [ADR 0008](decisions/0008-server-architecture-and-security-model.md))* enforces:
+   - **Single dedicated SQLite writer thread/actor** (bounded `mpsc` capacity `64`, returning `503 Service Unavailable` + `Retry-After` on saturation; `BEGIN IMMEDIATE`, `5,000`-row chunked-commit import variant) plus **2 persistent `SQLITE_OPEN_READ_ONLY` (`PRAGMA query_only = ON`) connections** via `SqliteStore::open_read_only` (total SQLite page cache `<= 8 MiB` to preserve `< 35 MB` idle RSS). On startup, `listenlog-server` MUST open and migrate the writer connection *before* opening the 2 read-only connections (which also verify `user_version <= CURRENT_SCHEMA_VERSION`).
+   - **Streaming & spooled I/O**: Multipart uploads and Aurral/Spotify Extended ZIP exports spool to ephemeral `tempfile::NamedTempFile` (never buffered in RAM); both streaming JSONL/CSV/JSON exports and spooled Aurral/Spotify ZIP exports read via `5,000`-row keyset-paginated transactions (`query_listens_for_export_page` + incremental chunk writers) so no HTTP download ever pins WAL snapshots.
+   - **Single-binary & headless deployment**: `rust-embed` is gated behind an opt-in `embed-ui` Cargo feature (`default = []`, forwarded by `listenlog-cli`, enabled in release builds after `cd web && bun run build`; behaves identically to `--no-ui` when disabled) so `cargo clippy --workspace` and `cargo test --workspace` pass without a pre-built `web/dist/`. Supports `--no-ui` (headless API/scrobbler) and `--cors-origin <ORIGIN>` (separately hosted frontend).
+   - **Web sync credentials**: Persisted in a sibling `0600` file (`<db_dir>/credentials.toml`, write-only via API, never stored in SQLite), written atomically via a `0o600`-at-creation temp file + `sync_all` + `rename` serialized behind an in-process mutex, with env/`.env` variables taking precedence.
+   - **Litestream S3/R2 compatibility**: Never runs live `VACUUM` or forced `PRAGMA wal_checkpoint(TRUNCATE)`, and keeps `media/` and uploaded archive copies (`<db_dir>/uploads/`) outside SQLite so an external Litestream sidecar/wrapper (`litestream restore -if-replica-exists` + `litestream replicate -exec "listenlog serve ..."`) replicates `listenlog.sqlite` cleanly with zero Rust dependencies.
+5. **`listenlog-cli`** is the single primary binary (`listenlog`), enabling `listenlog-server` behind a default `server` Cargo feature (mirroring the existing `tui` feature).
+
+*(Terminology note: **Aurral** is a self-hosted music analytics app that imports a single Spotify Extended Streaming History ZIP with a 30-second play floor; **Koito** is a self-hosted scrobbler exposing a ListenBrainz-compatible HTTP API; **MBID** stands for MusicBrainz Identifier.)*
 
 ---
 
 ## 2. Canonical Data Model (SQLite)
 
 ### Connection Pragmas & Migrations
-Applied on every connection open:
-- `PRAGMA journal_mode = WAL;`
+Applied on every connection open via `ConnectionProfile`:
+- `PRAGMA journal_mode = WAL;` *(write connections only; `open_read_only` opens with `SQLITE_OPEN_READ_ONLY` and `PRAGMA query_only = ON` without mutating pragmas or running migrations)*
 - `PRAGMA synchronous = NORMAL;`
 - `PRAGMA foreign_keys = ON;`
-- `PRAGMA busy_timeout = 15000;` (15s for CLI/server coexistence)
+- `PRAGMA busy_timeout = 15000;` (15s for CLI/server/Litestream coexistence)
 - `PRAGMA temp_store = FILE;`
-- `PRAGMA cache_size = -16000;` (~16 MiB page cache)
+- `PRAGMA cache_size`:
+  - `ConnectionProfile::CliBulk` = `-16000` (~16 MiB for CLI bulk imports/dedupe)
+  - `ConnectionProfile::ServerWriter` = `-4000` (~4 MiB for `listenlog-server` writer actor)
+  - `ConnectionProfile::ServerReader` = `-2000` (~2 MiB per `listenlog-server` read-only connection)
 - All write transactions MUST use `TransactionBehavior::Immediate` (`BEGIN IMMEDIATE`) to avoid `BEGIN DEFERRED` read-to-write upgrade deadlocks.
 
-**Schema Versioning**: Managed via `PRAGMA user_version` (starting at `1`) using embedded forward-only SQL migrations (`migrations/0001_init.sql`, …) applied inside an `IMMEDIATE` transaction on open. Opening a database with `user_version > CURRENT_SCHEMA_VERSION` fails immediately with a clear upgrade error.
+**Schema Versioning**: Managed via `PRAGMA user_version` using embedded forward-only SQL migrations applied inside an `IMMEDIATE` transaction on write open:
+- `0001_init.sql` (`user_version = 1`): Phase 1–2 core tables and base timestamp indexes.
+- `0002_phase3a_indexes.sql` (`user_version = 2`, Phase 3a): Drops redundant `idx_listens_started_at` and adds `idx_listens_started_id` on `listens(started_at_utc DESC, id DESC)` and `idx_listens_artist_started` on `listens(artist_norm, started_at_utc DESC)` for keyset pagination and filtered server queries.
+- `0003_phase3b_enrichment.sql` (`user_version = 3`, Phase 3b): Adds `album_norm TEXT NOT NULL DEFAULT ''` to `listens` and creates `media_assets`, `entity_enrichment`, and `entity_overrides` with their secondary indexes. Inside the same `BEGIN IMMEDIATE` `v2 -> v3` migration transaction, `migrate.rs` runs a Rust backfill loop over `listens` (`SELECT id, album FROM listens WHERE album IS NOT NULL` → `normalize_album_key` → `UPDATE`) before creating `idx_listens_artist_album_started` on `listens(artist_norm, album_norm, started_at_utc DESC)`.
+
+Opening a database with `user_version > CURRENT_SCHEMA_VERSION` fails immediately with a clear upgrade error.
 
 ### Core Tables
 
@@ -58,10 +75,11 @@ CREATE TABLE db_meta (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
--- Seeded keys: 'normalization_version' ('1'), 'dedupe_window_secs' ('180'),
---              'dedupe_grace_secs' ('60'), 'dedupe_same_source_secs' ('5'),
---              'dedupe_coalesce_paused_secs' ('0'), 'dedupe_fuzzy_enabled' ('0'),
---              'dedupe_fuzzy_threshold' ('0.88')
+-- Seeded in 0001_init.sql: 'normalization_version' ('1'), 'dedupe_window_secs' ('180'),
+--   'dedupe_grace_secs' ('60'), 'dedupe_same_source_secs' ('5').
+-- Optional Phase 2 keys persisted via `dedupe --save-defaults` (defaulting in code when absent):
+--   'dedupe_coalesce_paused_secs' ('0'), 'dedupe_fuzzy_enabled' ('0'),
+--   'dedupe_fuzzy_threshold' ('0.88')
 ```
 
 #### `import_batches` (Provenance Audit)
@@ -275,8 +293,12 @@ Applied to produce `artist_norm` and `track_norm` (display strings remain untouc
 
 When `db_meta.normalization_version` is bumped in a future release, `listenlog dedupe` recomputes `artist_norm`/`track_norm` from `artist_raw`/`track_raw` before materializing `listens`.
 
+### Album Normalization (`normalize_album_key`, Phase 3b)
+To key Phase 3b album enrichment and `listens.album_norm` consistently in Rust (never duplicated in TypeScript), `normalize_album_key` extends `normalize_key` v1 by also stripping parenthetical/bracketed disc and expanded-edition markers (`disc \d+`, `cd \d+`, `expanded( edition)?`, `special edition`, `anniversary( edition)?`). `NULL` or empty album titles normalize to `""`.
+
 ### Single Deterministic Deduplication Path
-Phase 1 implements **one** deterministic full-rebuild deduplication function (running inside a single `BEGIN IMMEDIATE` transaction; ~1s for 250k events). Both `import` (unless `--no-dedupe`) and `dedupe` execute this exact function, eliminating incremental-vs-rebuild divergence.
+ListenLog maintains **one** deterministic full-rebuild deduplication function (running inside a single `BEGIN IMMEDIATE` transaction; ~1.1s for 250k events). `import` (unless `--no-dedupe`), `dedupe`, and Phase 3a live scrobbles (`POST /1/submit-listens`) all execute this exact function, eliminating incremental-vs-rebuild divergence across `--fuzzy`, `--coalesce-paused-secs`, and `dedupe_overrides`.
+- **Live scrobble debounce & recovery**: On `POST /1/submit-listens`, if `events_inserted > 0`, the writer actor sets `dedupe_dirty` and schedules `run_dedupe` with `--scrobble-dedupe-debounce-secs` (default `3s`) and a `15s` max-wait ceiling (skipping dedupe on duplicate scrobbles where `events_inserted == 0`, pausing while an import/sync job is in flight, clearing `dedupe_dirty` whenever any `run_dedupe` completes, flushing any pending dedupe on graceful shutdown, and checking for orphaned `raw_events` on startup). *(Causally-closed slice deduplication is intentionally deferred unless real single-user databases exceed ~500k `raw_events` or Litestream WAL write amplification requires it; see [ADR 0008](decisions/0008-server-architecture-and-security-model.md).)*
 
 #### Source Metadata Priority (Highest Wins for Canonical Display Fields)
 `spotify_extended` > `listenbrainz` > `koito` > `scrobble_api` > `lastfm` > `spotify_standard` > `yt_music`
@@ -332,46 +354,50 @@ Partition `raw_events` by `(artist_norm, track_norm)` and sweep in `(started_at_
 
 ---
 
-## 7. Decentralized Media & Rich Context Enrichment *(Phase 3b)*
+## 7. Decentralized Media & Entity Metadata Enrichment *(Phase 3b)*
 
-ListenLog provides rich artwork and musical context in the Web Console **without** any centralized ListenLog server (see [ADR 0007](decisions/0007-decentralized-media-enrichment-and-local-cache.md)). All resolution, rate limiting, and caching run locally inside `listenlog_io::media`, shared by `listenlog-server` and `listenlog-cli`.
+ListenLog provides artwork and entity metadata in the Web Console **without** any centralized ListenLog server (see [ADR 0007](decisions/0007-decentralized-media-enrichment-and-local-cache.md)). All resolution, rate limiting, and caching run locally inside `listenlog_io::media` behind a `MediaProvider` trait, shared by `listenlog-server` and `listenlog-cli`. Similar-artist/recommendation feeds (`related_json`) are explicitly excluded per [PROJECT.md](../PROJECT.md) Non-Goals.
 
 ### Privacy & Local Proxy Boundary
-- **Zero browser CDN leakage**: The Web Console never loads external image URLs directly. All artwork is fetched server-side by `listenlog-server`, validated, cached locally, and served from `/api/v1/media/:hash` with immutable `ETag` / `Cache-Control` headers.
+- **Zero browser CDN leakage**: The Web Console never loads external image URLs directly. All artwork is fetched server-side by `listenlog-server`, validated, cached locally, and served from `/api/v1/media/:hash` with `ETag`, `Cache-Control: private, max-age=31536000, immutable`, and `X-Content-Type-Options: nosniff`.
+- **Zero SSRF on overrides**: Manual artwork overrides accept direct local image uploads (`PUT /api/v1/entities/image`, max `2 MiB`, magic-byte validated) rather than arbitrary remote URLs, eliminating SSRF by construction and keeping overrides functional under `--offline`. Manual MBID overrides (`pinned_mbid`) are strictly UUID-validated against hardcoded MusicBrainz/Cover Art Archive origins.
 - **Offline kill-switch**: Enabled by default in `listenlog serve`, with `--offline` (or `LISTENLOG_OFFLINE=1`) suppressing all outbound enrichment requests while continuing to serve already-cached assets.
 
-### Open-First Provider Cascade
-Entities are resolved through an ordered, per-provider rate-limited cascade using unioned external IDs (`artist_mbid`, `release_mbid`, `spotify_uri`, `yt_video_id`) before falling back to normalized text search:
+### Open-First Provider Cascade (Medium MVP)
+Entities are resolved through an ordered, per-provider rate-limited cascade behind `trait MediaProvider`, using unioned external IDs (`artist_mbid`, `release_mbid`) before falling back to normalized text search:
 1. **Tier 1 — Open / CC0 (zero-key)**:
-   - **MusicBrainz + Cover Art Archive**: MBID resolution, release dates, official/Wikipedia/Wikidata URL relations, tags, and pre-sized cover art (`front-250`, `front-500`).
-   - **ListenBrainz Metadata / MBID Mapper / Labs**: Fast text-to-MBID lookup, release metadata, and similar-artist recommendations.
-   - **Wikidata / Wikipedia / Wikimedia Commons**: Artist biographies, external links, and pre-sized portrait thumbnails.
-2. **Tier 2 — Pragmatic Zero-Key Fallbacks** (used when Tier 1 lacks cover art or an artist portrait):
-   - **Spotify oEmbed** (when `spotify_uri` is present) for track/album thumbnails.
-   - **YouTube thumbnails** (when `yt_video_id` is present).
-   - **Deezer public API** for high-coverage artist portraits and album covers (`medium` / `big` variants).
-3. **Tier 3 — Optional BYOK** (activated only when user configures keys in `.env` / env):
-   - **Last.fm** (`LASTFM_API_KEY`, reusing the sync key): Artist bios, top tags/genres, and similar artists.
-   - **Fanart.tv** (`FANARTTV_API_KEY`): High-resolution artist portraits and thumbnails.
+   - **`listenbrainz-api` (MBID Mapper & Metadata)**: Reuses the existing workspace crate for fast text-to-MBID lookup and release metadata.
+   - **Cover Art Archive**: Pre-sized album cover art (`front-250`, `front-500`) by `release_mbid` (`<= 1 req/s` shared with MusicBrainz, using a compliant `User-Agent: listenlog/<version> (+https://github.com/...)`).
+   - **Wikidata / Wikimedia Commons**: Artist biographies, external links, and pre-sized portrait thumbnails (`<= 2 req/s`).
+2. **Tier 2 — Pragmatic Zero-Key Fallback**:
+   - **Deezer public API**: Fallback artist portraits and album covers (`medium` / `big` variants, `<= 2 req/s`) when absent from Tier 1.
+3. **Tier 3 — Optional BYOK** (activated only when user configures keys in env / `.env` / `credentials.toml`):
+   - **`lastfm-api`** (`LASTFM_API_KEY`, reusing the existing workspace crate): Artist bios and top tags/genres (`<= 2 req/s`).
 
-### Fetch Cadence & Image Cache
-- **Lazy on-demand + bounded prefetch**: Web Console entity requests enqueue coalesced lookups on a single rate-limited background worker. Optional bounded prefetch warms top/recent entities, and `listenlog enrich` supports explicit CLI batch pre-warming.
-- **Content-addressed sibling `media/` directory**: Cached image bytes live in `<db_dir>/media/<blake3_prefix>/<blake3>.<ext>` alongside `listenlog.sqlite` (keeping the main DB and WAL lean).
-- **No Rust image transcoding**: Upstream pre-sized variants are requested directly, verified by magic bytes (`image/jpeg`, `image/png`, `image/webp`) under a strict per-file size cap (default `2 MiB`), and evicted via LRU when the directory exceeds the configurable disk budget (default `500 MB`). This preserves `< 35 MB` idle RSS and `#![forbid(unsafe_code)]`.
+### Fetch Cadence, TTLs & FIFO Image Cache
+- **Lazy on-demand + SSE push + CLI pre-warmer**: Web Console entity requests enqueue coalesced lookups on a single bounded background queue (`256` entries; excess requests dropped cleanly when full). Completed lookups broadcast an `entity_enriched` event on `GET /api/v1/events` so open tabs invalidate the matching TanStack Query key. `listenlog enrich` supports explicit CLI batch pre-warming.
+- **Concrete cache TTLs (`expires_at_utc`)**: `status = 'ok'` expires in `30 days`; `status = 'not_found'` expires in `7 days`; `status = 'error'` expires in `1 hour`.
+- **Content-addressed sibling `media/` directory**: Cached image bytes live in `<db_dir>/media/<2-char-blake3-prefix>/<blake3>.<ext>` (`jpg`, `png`, or `webp`) alongside `listenlog.sqlite`, keeping SQLite and Litestream WAL replication lean.
+- **Atomic writes, validation & FIFO eviction**:
+  - Image bytes are verified by magic bytes (`image/jpeg`, `image/png`, `image/webp`) under a `2 MiB` per-file cap (no Rust image transcoding, preserving `< 35 MB` RSS and `#![forbid(unsafe_code)]`) and written atomically via `<target>.tmp` + rename.
+  - `media_assets.source_url` MUST strip any API key query parameters before persistence.
+  - When total `media_assets.byte_size` of **non-pinned** assets exceeds `--media-cache-max-mb` (default `500 MiB`), oldest non-pinned rows (`WHERE sha_blake3 NOT IN (SELECT pinned_image_hash FROM entity_overrides WHERE pinned_image_hash IS NOT NULL)`) by `fetched_at_utc ASC` (FIFO) are evicted down to `90%` of budget: delete the `media_assets` row first (`ON DELETE SET NULL` updates `entity_enrichment.image_hash`), then unlink the file. User-uploaded `pinned_image_hash` assets are never evicted by FIFO.
+  - `GET /api/v1/media/:hash` is a pure zero-write read path (validates 64-char lowercase ASCII hex, looks up `media_assets.mime_type` on a read-only connection to derive the `.<ext>` suffix, then streams the file). If the file is missing on disk (`ENOENT`, e.g., after manual deletion of `media/`), the server enqueues deletion of the stale `media_assets` row and returns `404` so the next entity view self-heals. `listenlog doctor` checks for orphaned `media/` files and dangling `media_assets` rows.
 
-### SQLite Enrichment Tables *(Added via forward-only migration in Phase 3b)*
-Completely decoupled from `raw_events` and `listens` so full deduplication rebuilds never wipe cached media or user overrides:
+### SQLite Enrichment Tables *(Added via `0003_phase3b_enrichment.sql` in Phase 3b)*
+Completely decoupled from `raw_events` and `listens` so full deduplication rebuilds never wipe cached media or user overrides. *(Note: if `normalization_version` is bumped in a future release, `entity_overrides` keys may need re-keying; `entity_overrides` stores `artist_raw`/`album_raw` for forward migration support.)*
 
 ```sql
 CREATE TABLE media_assets (
     sha_blake3      TEXT    PRIMARY KEY, -- lowercase 64-char BLAKE3 of image bytes
     mime_type       TEXT    NOT NULL CHECK (mime_type IN ('image/jpeg', 'image/png', 'image/webp')),
     byte_size       INTEGER NOT NULL,
-    source_provider TEXT    NOT NULL,
-    source_url      TEXT,
-    fetched_at_utc  INTEGER NOT NULL,
-    last_accessed_utc INTEGER NOT NULL
+    source_provider TEXT    NOT NULL,    -- provider name or 'local_upload'
+    source_url      TEXT,                -- credential-stripped final image URL (NULL for local_upload)
+    fetched_at_utc  INTEGER NOT NULL
 );
+
+CREATE INDEX idx_media_assets_fetched ON media_assets(fetched_at_utc ASC);
 
 CREATE TABLE entity_enrichment (
     entity_kind     TEXT    NOT NULL CHECK (entity_kind IN ('artist', 'album')),
@@ -383,21 +409,24 @@ CREATE TABLE entity_enrichment (
     release_year    INTEGER,
     bio_summary     TEXT,
     tags_json       TEXT,   -- JSON array of strings
-    links_json      TEXT,   -- JSON array of { label, url }
-    related_json    TEXT,   -- JSON array of similar artists or related releases
+    links_json      TEXT,   -- JSON array of { "label": string, "url": string }
     source_provider TEXT,
     fetched_at_utc  INTEGER NOT NULL,
-    expires_at_utc  INTEGER NOT NULL, -- shorter negative-cache TTL for 'not_found'/'error'
+    expires_at_utc  INTEGER NOT NULL, -- ok: +30d, not_found: +7d, error: +1h
     PRIMARY KEY (entity_kind, artist_norm, album_norm)
 );
 
+CREATE INDEX idx_entity_enrichment_image ON entity_enrichment(image_hash);
+
 CREATE TABLE entity_overrides (
-    entity_kind      TEXT    NOT NULL CHECK (entity_kind IN ('artist', 'album')),
-    artist_norm      TEXT    NOT NULL,
-    album_norm       TEXT    NOT NULL DEFAULT '',
-    pinned_mbid      TEXT,
-    pinned_image_url TEXT,
-    updated_at_utc   INTEGER NOT NULL,
+    entity_kind       TEXT    NOT NULL CHECK (entity_kind IN ('artist', 'album')),
+    artist_norm       TEXT    NOT NULL,
+    album_norm        TEXT    NOT NULL DEFAULT '',
+    artist_raw        TEXT    NOT NULL DEFAULT '',
+    album_raw         TEXT    NOT NULL DEFAULT '',
+    pinned_mbid       TEXT,
+    pinned_image_hash TEXT    REFERENCES media_assets(sha_blake3) ON DELETE SET NULL,
+    updated_at_utc    INTEGER NOT NULL,
     PRIMARY KEY (entity_kind, artist_norm, album_norm)
 );
 ```
