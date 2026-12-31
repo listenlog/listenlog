@@ -1,0 +1,38 @@
+services:
+  listenlog:
+    build: ..
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    environment:
+      LISTENLOG_DB: /data/listenlog.sqlite
+      LISTENLOG_API_TOKEN: ${LISTENLOG_API_TOKEN:?set LISTENLOG_API_TOKEN}
+      LISTENLOG_SCROBBLE_TOKEN: ${LISTENLOG_SCROBBLE_TOKEN:-}
+      LISTENLOG_SCROBBLE_USER: ${LISTENLOG_SCROBBLE_USER:-listenlog}
+      LISTENLOG_CORS_ORIGIN: ${LISTENLOG_CORS_ORIGIN:-}
+    command:
+      - serve
+      - --bind=0.0.0.0:8787
+      - --trust-proxy
+      - --enable-scrobble-api
+    volumes:
+      - listenlog_data:/data
+
+  # Optional Litestream S3/R2 sidecar (enable with: docker compose --profile litestream up -d)
+  litestream:
+    image: litestream/litestream:0.3
+    profiles: ["litestream"]
+    restart: unless-stopped
+    environment:
+      LITESTREAM_ACCESS_KEY_ID: ${LITESTREAM_ACCESS_KEY_ID}
+      LITESTREAM_SECRET_ACCESS_KEY: ${LITESTREAM_SECRET_ACCESS_KEY}
+      LITESTREAM_BUCKET: ${LITESTREAM_BUCKET}
+      LITESTREAM_ENDPOINT: ${LITESTREAM_ENDPOINT}
+      LITESTREAM_REGION: ${LITESTREAM_REGION:-auto}
+    volumes:
+      - listenlog_data:/data
+      - ./litestream.yml:/etc/litestream.yml:ro
+    command: ["replicate", "-config", "/etc/litestream.yml"]
+
+volumes:
+  listenlog_data:

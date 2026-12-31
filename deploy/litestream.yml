@@ -1,0 +1,9 @@
+dbs:
+  - path: /data/listenlog.sqlite
+    replicas:
+      - type: s3
+        bucket: ${LITESTREAM_BUCKET}
+        path: listenlog/listenlog.sqlite
+        endpoint: ${LITESTREAM_ENDPOINT}
+        region: ${LITESTREAM_REGION:-auto}
+        sync-interval: 10s
