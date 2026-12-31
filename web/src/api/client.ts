@@ -16,6 +16,10 @@ import type { ImportBatchReport } from "../generated/ImportBatchReport";
 import type { ImportBatchToggleRequest } from "../generated/ImportBatchToggleRequest";
 import type { JobAccepted } from "../generated/JobAccepted";
 import type { JobStatusResponse } from "../generated/JobStatusResponse";
+import type { LastfmAuthFinishRequest } from "../generated/LastfmAuthFinishRequest";
+import type { LastfmAuthFinishResponse } from "../generated/LastfmAuthFinishResponse";
+import type { LastfmAuthStartRequest } from "../generated/LastfmAuthStartRequest";
+import type { LastfmAuthStartResponse } from "../generated/LastfmAuthStartResponse";
 import type { LibraryInsights } from "../generated/LibraryInsights";
 import type { LibraryStats } from "../generated/LibraryStats";
 import type { ListenProvenance } from "../generated/ListenProvenance";
@@ -186,6 +190,16 @@ export const api = {
   syncStatus: () => apiFetch<SyncStatusEntry[]>("/api/v1/sync/status"),
   saveSyncCredentials: (body: SyncCredentialsUpdate) =>
     apiFetch<void>("/api/v1/sync/credentials", { method: "PUT", body: JSON.stringify(body) }),
+  startLastfmAuth: (body: LastfmAuthStartRequest) =>
+    apiFetch<LastfmAuthStartResponse>("/api/v1/sync/lastfm/auth/start", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  finishLastfmAuth: (body: LastfmAuthFinishRequest) =>
+    apiFetch<LastfmAuthFinishResponse>("/api/v1/sync/lastfm/auth/finish", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   triggerSync: (source: SourceKind, body?: SyncTriggerRequest) =>
     apiFetch<JobAccepted>(`/api/v1/sync/${source}`, {
       method: "POST",

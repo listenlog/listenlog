@@ -15,6 +15,7 @@ pub mod routes_export_jobs;
 pub mod routes_import;
 pub mod routes_import_batches;
 pub mod routes_insights;
+pub mod routes_lastfm_auth;
 pub mod routes_sync;
 pub mod scrobble;
 pub mod ui;
@@ -140,6 +141,14 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/events", get(jobs::get_server_events))
         .route("/sync/status", get(routes_sync::get_sync_status))
         .route("/sync/credentials", put(routes_sync::put_sync_credentials))
+        .route(
+            "/sync/lastfm/auth/start",
+            post(routes_lastfm_auth::post_lastfm_auth_start),
+        )
+        .route(
+            "/sync/lastfm/auth/finish",
+            post(routes_lastfm_auth::post_lastfm_auth_finish),
+        )
         .route("/sync/{source}", post(routes_sync::post_sync_source))
         .route("/dedupe/config", get(routes_insights::get_dedupe_config))
         .route("/dedupe/preview", post(routes_core::post_dedupe_preview))

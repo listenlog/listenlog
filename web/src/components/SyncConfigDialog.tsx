@@ -5,6 +5,7 @@ import { api } from "../api/client";
 import type { SourceKind } from "../generated/SourceKind";
 import type { SyncStatusEntry } from "../generated/SyncStatusEntry";
 import { sourceLabel } from "./SourceBadge";
+import { LastfmAuthSection } from "./LastfmAuthSection";
 
 export function SyncConfigDialog({
   target,
@@ -95,38 +96,19 @@ export function SyncConfigDialog({
                 </label>
               )}
               {target.source === "lastfm" ? (
-                <>
-                  <label className="flex flex-col gap-1 text-xs text-muted">
-                    API Key (leave blank to keep existing / .env)
-                    <input
-                      type="password"
-                      className={inputCls}
-                      placeholder="LASTFM_API_KEY"
-                      value={apiKey}
-                      onChange={(e) => setApiKey(e.target.value)}
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1 text-xs text-muted">
-                    API Secret (required for private profiles)
-                    <input
-                      type="password"
-                      className={inputCls}
-                      placeholder="LASTFM_API_SECRET"
-                      value={apiSecret}
-                      onChange={(e) => setApiSecret(e.target.value)}
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1 text-xs text-muted">
-                    Session Key (required for private profiles — or run `listenlog auth lastfm`)
-                    <input
-                      type="password"
-                      className={inputCls}
-                      placeholder="LASTFM_SESSION_KEY"
-                      value={sessionKey}
-                      onChange={(e) => setSessionKey(e.target.value)}
-                    />
-                  </label>
-                </>
+                <LastfmAuthSection
+                  apiKey={apiKey}
+                  apiSecret={apiSecret}
+                  sessionKey={sessionKey}
+                  onApiKeyChange={setApiKey}
+                  onApiSecretChange={setApiSecret}
+                  onSessionKeyChange={setSessionKey}
+                  onAuthorized={(acct) => {
+                    setAccount(acct);
+                    void qc.invalidateQueries({ queryKey: ["sync-status"] });
+                  }}
+                  inputCls={inputCls}
+                />
               ) : (
                 <label className="flex flex-col gap-1 text-xs text-muted">
                   API Token (leave blank to keep existing)

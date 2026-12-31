@@ -211,3 +211,39 @@ pub struct ImportBatchDeleteRequest {
     #[serde(default)]
     pub delete_upload_filename: Option<String>,
 }
+
+/// Request body for `POST /api/v1/sync/lastfm/auth/start`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/generated/"))]
+pub struct LastfmAuthStartRequest {
+    #[serde(default)]
+    pub api_key: Option<String>,
+    #[serde(default)]
+    pub api_secret: Option<String>,
+}
+
+/// Response body for `POST /api/v1/sync/lastfm/auth/start`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/generated/"))]
+pub struct LastfmAuthStartResponse {
+    pub token: String,
+    pub authorize_url: String,
+}
+
+/// Request body for `POST /api/v1/sync/lastfm/auth/finish`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/generated/"))]
+pub struct LastfmAuthFinishRequest {
+    pub token: String,
+}
+
+/// Response body for `POST /api/v1/sync/lastfm/auth/finish` (session key is stored server-side only).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export, export_to = "../../web/src/generated/"))]
+pub struct LastfmAuthFinishResponse {
+    pub username: String,
+}

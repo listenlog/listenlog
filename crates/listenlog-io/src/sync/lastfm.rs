@@ -76,7 +76,7 @@ fn map_lastfm_err_with_hint(err: LastfmError, _missing_session: bool) -> IoError
         LastfmError::Interrupted => IoError::Interrupted,
         LastfmError::Http(msg) => IoError::Http(msg),
         LastfmError::Api { code: 17, message } => IoError::Api(format!(
-            "Last.fm error 17: {message} — private profiles require API Key, API Secret (LASTFM_API_SECRET), and Session Key (LASTFM_SESSION_KEY). Add them in Configure or run `listenlog auth lastfm`."
+            "Last.fm error 17: {message} — private profiles require authorization with your API Key & API Secret. Open Configure on Last.fm and click 'Authorize with Last.fm'."
         )),
         other => IoError::Api(other.to_string()),
     }

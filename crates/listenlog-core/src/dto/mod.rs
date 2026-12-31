@@ -24,7 +24,8 @@ pub use reports::{
 };
 pub use server::{
     ApiError, AuthSessionRequest, DedupeOverrideRequest, DedupeRequest, ExportRequest,
-    HealthResponse, ImportBatchDeleteRequest, ImportBatchToggleRequest, ListenListItem,
+    HealthResponse, ImportBatchDeleteRequest, ImportBatchToggleRequest, LastfmAuthFinishRequest,
+    LastfmAuthFinishResponse, LastfmAuthStartRequest, LastfmAuthStartResponse, ListenListItem,
     ListensPage, MonthlySourceBucket, SyncCredentialsUpdate, SyncStatusEntry, SyncTriggerRequest,
 };
 
@@ -134,6 +135,10 @@ mod ts_tests {
         ExportRequest::export_all(&cfg).expect("export ExportRequest");
         ImportBatchToggleRequest::export_all(&cfg).expect("export ImportBatchToggleRequest");
         ImportBatchDeleteRequest::export_all(&cfg).expect("export ImportBatchDeleteRequest");
+        LastfmAuthStartRequest::export_all(&cfg).expect("export LastfmAuthStartRequest");
+        LastfmAuthStartResponse::export_all(&cfg).expect("export LastfmAuthStartResponse");
+        LastfmAuthFinishRequest::export_all(&cfg).expect("export LastfmAuthFinishRequest");
+        LastfmAuthFinishResponse::export_all(&cfg).expect("export LastfmAuthFinishResponse");
         NowPlayingState::export_all(&cfg).expect("export NowPlayingState");
         EnrichmentStatus::export_all(&cfg).expect("export EnrichmentStatus");
         EntityKind::export_all(&cfg).expect("export EntityKind");
