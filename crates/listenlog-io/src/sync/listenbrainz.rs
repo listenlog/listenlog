@@ -1,8 +1,6 @@
 use std::io::Cursor;
-use std::sync::atomic::AtomicBool;
 
-use listenbrainz_api::blocking::Client;
-use listenbrainz_api::{ListenBrainzError, ListensRequest, RetryConfig};
+use listenbrainz_api::{Client, ListenBrainzError, ListensRequest, RetryConfig};
 use listenlog_core::SourceKind;
 use listenlog_core::parsers::{InputFormat, parse_reader};
 
@@ -32,13 +30,12 @@ pub(super) fn build_lb_client(
     builder.build().map_err(map_lb_err)
 }
 
-pub(super) fn fetch_lb_page(
+pub(super) async fn fetch_lb_page(
     client: &Client,
     source: SourceKind,
     user: &str,
     min_ts: Option<i64>,
     max_ts: Option<i64>,
-    interrupted: &AtomicBool,
 ) -> Result<FetchedPage, IoError> {
     let req = ListensRequest::new(user)
         .count(100)
@@ -46,15 +43,15 @@ pub(super) fn fetch_lb_page(
         .max_ts(max_ts.map(|t| t.saturating_add(1)))
         .min_ts(min_ts.map(|t| t.saturating_sub(1)));
 
-    let page = client
-        .get_listens(&req, Some(interrupted))
-        .map_err(map_lb_err)?;
+    let page = client.get_listens(&req).await.map_err(map_lb_err)?;
 
     if page.raw_listens.is_empty() {
         return Ok(FetchedPage {
             events: Vec::new(),
             skipped: 0,
             warnings: Vec::new(),
+            total_events: None,
+            total_pages: None,
         });
     }
 
@@ -75,6 +72,8 @@ pub(super) fn fetch_lb_page(
         events: outcome.events,
         skipped: outcome.skipped,
         warnings: outcome.warnings,
+        total_events: None,
+        total_pages: None,
     })
 }
 

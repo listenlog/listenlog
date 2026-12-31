@@ -1,8 +1,6 @@
 use std::io::Cursor;
-use std::sync::atomic::AtomicBool;
 
-use lastfm_api::blocking::Client;
-use lastfm_api::{LastfmError, RecentTracksRequest, RetryConfig};
+use lastfm_api::{Client, LastfmError, RecentTracksRequest, RetryConfig};
 use listenlog_core::parsers::{InputFormat, parse_reader};
 
 use crate::error::IoError;
@@ -35,13 +33,12 @@ pub(super) fn build_lastfm_client(
     builder.build().map_err(map_lastfm_err)
 }
 
-pub(super) fn fetch_lastfm_page(
+pub(super) async fn fetch_lastfm_page(
     client: &Client,
     user: &str,
     missing_session: bool,
     from_ts: Option<i64>,
     to_ts: Option<i64>,
-    interrupted: &AtomicBool,
 ) -> Result<FetchedPage, IoError> {
     let req = RecentTracksRequest::new(user)
         .limit(200)
@@ -51,7 +48,8 @@ pub(super) fn fetch_lastfm_page(
         .to_ts(to_ts.map(|t| t.saturating_add(1)));
 
     let page = client
-        .get_recent_tracks(&req, Some(interrupted))
+        .get_recent_tracks(&req)
+        .await
         .map_err(|err| map_lastfm_err_with_hint(err, missing_session))?;
 
     let origin = format!("lastfm:{user}");
@@ -64,6 +62,8 @@ pub(super) fn fetch_lastfm_page(
         events: outcome.events,
         skipped: outcome.skipped,
         warnings: outcome.warnings,
+        total_events: (page.total > 0).then_some(page.total),
+        total_pages: (page.total_pages > 0).then_some(page.total_pages),
     })
 }
 

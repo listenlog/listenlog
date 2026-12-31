@@ -8,10 +8,53 @@ use listenlog_core::exporters::{
     write_listenbrainz_jsonl, write_spotify_extended_chunk,
 };
 use listenlog_core::{ExportFormat, ProgressEvent, ProgressSink};
+use tempfile::NamedTempFile;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
 use crate::error::IoError;
+
+/// Spools a keyset-paginated Aurral / Spotify Extended ZIP export into an auto-cleaned
+/// `NamedTempFile` so HTTP downloads never hold long-lived SQLite WAL snapshots.
+pub fn spool_export_zip_pages<F>(
+    config: &ExportConfig,
+    mut next_page: F,
+) -> Result<(NamedTempFile, u64), IoError>
+where
+    F: FnMut(Option<(i64, i64)>) -> Result<Vec<CanonicalListen>, IoError>,
+{
+    let mut rows = Vec::new();
+    let mut after: Option<(i64, i64)> = None;
+    loop {
+        let page = next_page(after)?;
+        if page.is_empty() {
+            break;
+        }
+        after = page.last().map(|l| (l.started_at_utc, l.id));
+        rows.extend(build_spotify_extended_rows(&page, config));
+    }
+    rows.sort_by(|a, b| a.ts.cmp(&b.ts));
+
+    let total = rows.len() as u64;
+    let mut tmp = NamedTempFile::new()?;
+    {
+        let mut zip = ZipWriter::new(BufWriter::new(tmp.as_file_mut()));
+        let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        let chunks: Vec<&[_]> = if rows.is_empty() {
+            vec![&rows[..]]
+        } else {
+            rows.chunks(SPOTIFY_CHUNK_SIZE).collect()
+        };
+        for (idx, chunk) in chunks.iter().enumerate() {
+            let entry_name =
+                format!("Spotify Extended Streaming History/Streaming_History_Audio_{idx}.json");
+            zip.start_file(entry_name, options)?;
+            write_spotify_extended_chunk(chunk, &mut zip)?;
+        }
+        zip.finish()?;
+    }
+    Ok((tmp, total))
+}
 
 /// Atomically writes an export archive or flat file to `output_path` via `<output>.tmp` rename.
 ///

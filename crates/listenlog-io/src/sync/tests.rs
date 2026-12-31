@@ -5,9 +5,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread;
 
-use listenlog_core::NoopProgressSink;
+use listenlog_core::dto::SyncCredentialsUpdate;
+use listenlog_core::{NoopProgressSink, SourceKind};
 
 use super::{SyncCursor, SyncOptions, SyncService, run_sync};
+use crate::credentials::{CredentialsStore, validate_koito_base_url};
 use crate::error::IoError;
 
 fn start_mock_server(
@@ -48,8 +50,8 @@ fn fast_opts() -> SyncOptions {
     }
 }
 
-#[test]
-fn lastfm_retries_http_200_error_29_and_resumes_after_interrupt() {
+#[tokio::test]
+async fn lastfm_retries_http_200_error_29_and_resumes_after_interrupt() {
     let err29 = r#"{"error":29,"message":"Rate limit exceeded"}"#;
     let page1 = r##"{"recenttracks":{"track":[{"artist":{"#text":"Pink Floyd"},"album":{"#text":"Animals"},"name":"Dogs","date":{"uts":"1700000200"}}]}}"##;
     let page2 = r##"{"recenttracks":{"track":[{"artist":{"#text":"Pink Floyd"},"album":{"#text":"Animals"},"name":"Dogs","date":{"uts":"1700000200"}},{"artist":{"#text":"Radiohead"},"album":{"#text":"OK Computer"},"name":"Let Down","date":{"uts":"1700000100"}}]}}"##;
@@ -71,62 +73,73 @@ fn lastfm_retries_http_200_error_29_and_resumes_after_interrupt() {
     };
 
     let interrupted = Arc::new(AtomicBool::new(false));
-    let mut seen_hashes = HashSet::new();
-    let mut saved_cursor = SyncCursor::default();
+    let seen_hashes = Arc::new(std::sync::Mutex::new(HashSet::new()));
+    let saved_cursor = Arc::new(std::sync::Mutex::new(SyncCursor::default()));
 
-    // Run 1: retries error 29, commits page 1, then simulates Ctrl+C.
     let err = run_sync(
         &service,
-        saved_cursor.clone(),
+        SyncCursor::default(),
         fast_opts(),
         &interrupted,
         &NoopProgressSink,
         |events, _, _, cursor| {
-            let mut inserted = 0u64;
-            for ev in events {
-                if seen_hashes.insert(ev.source_event_hash.clone()) {
-                    inserted += 1;
+            let seen = Arc::clone(&seen_hashes);
+            let cur_slot = Arc::clone(&saved_cursor);
+            let intr = Arc::clone(&interrupted);
+            async move {
+                let mut inserted = 0u64;
+                let mut guard = seen.lock().expect("seen");
+                for ev in events {
+                    if guard.insert(ev.source_event_hash) {
+                        inserted += 1;
+                    }
                 }
+                *cur_slot.lock().expect("cur") = cursor;
+                intr.store(true, Ordering::SeqCst);
+                Ok(inserted)
             }
-            saved_cursor = cursor.clone();
-            interrupted.store(true, Ordering::SeqCst);
-            Ok(inserted)
         },
     )
+    .await
     .expect_err("should stop on simulated interrupt");
     assert!(matches!(err, IoError::Interrupted));
-    assert_eq!(saved_cursor.backfill_to_ts_utc, Some(1_700_000_200));
-    assert!(!saved_cursor.backfill_complete);
+    let resumed_cursor = saved_cursor.lock().expect("cur").clone();
+    assert_eq!(resumed_cursor.backfill_to_ts_utc, Some(1_700_000_200));
+    assert!(!resumed_cursor.backfill_complete);
 
-    // Run 2: resumes cleanly from saved_cursor, deduplicating the 1s overlap play.
     interrupted.store(false, Ordering::SeqCst);
     let report = run_sync(
         &service,
-        saved_cursor,
+        resumed_cursor,
         fast_opts(),
         &interrupted,
         &NoopProgressSink,
         |events, _, _, cursor| {
-            let mut inserted = 0u64;
-            for ev in events {
-                if seen_hashes.insert(ev.source_event_hash.clone()) {
-                    inserted += 1;
+            let seen = Arc::clone(&seen_hashes);
+            async move {
+                let mut inserted = 0u64;
+                let mut guard = seen.lock().expect("seen");
+                for ev in events {
+                    if guard.insert(ev.source_event_hash) {
+                        inserted += 1;
+                    }
                 }
+                assert!(cursor.forward_cursor_ts_utc.is_some());
+                Ok(inserted)
             }
-            assert!(cursor.forward_cursor_ts_utc.is_some());
-            Ok(inserted)
         },
     )
+    .await
     .expect("resume should finish cleanly");
 
     handle.join().expect("mock server");
     assert_eq!(hits.load(Ordering::SeqCst), 4);
     assert!(report.cursor.backfill_complete);
-    assert_eq!(seen_hashes.len(), 2);
+    assert_eq!(seen_hashes.lock().expect("seen").len(), 2);
 }
 
-#[test]
-fn listenbrainz_honors_ratelimit_headers_and_completes_backfill() {
+#[tokio::test]
+async fn listenbrainz_honors_ratelimit_headers_and_completes_backfill() {
     let page1 = r#"{"payload":{"listens":[{"listened_at":1700000500,"track_metadata":{"artist_name":"Radiohead","track_name":"Time","additional_info":{"duration":200}}}]}}"#;
     let empty = r#"{"payload":{"listens":[]}}"#;
 
@@ -151,7 +164,7 @@ fn listenbrainz_honors_ratelimit_headers_and_completes_backfill() {
     };
 
     let interrupted = AtomicBool::new(false);
-    let mut total_events = 0usize;
+    let total_events = Arc::new(AtomicUsize::new(0));
 
     let report = run_sync(
         &service,
@@ -160,15 +173,67 @@ fn listenbrainz_honors_ratelimit_headers_and_completes_backfill() {
         &interrupted,
         &NoopProgressSink,
         |events, _, _, _| {
-            total_events += events.len();
-            Ok(events.len() as u64)
+            let total = Arc::clone(&total_events);
+            async move {
+                let n = events.len();
+                total.fetch_add(n, Ordering::SeqCst);
+                Ok(n as u64)
+            }
         },
     )
+    .await
     .expect("koito sync");
 
     handle.join().expect("mock server");
     assert_eq!(hits.load(Ordering::SeqCst), 3);
-    assert_eq!(total_events, 1);
+    assert_eq!(total_events.load(Ordering::SeqCst), 1);
     assert!(report.cursor.backfill_complete);
     assert_eq!(report.cursor.forward_cursor_ts_utc, Some(1_700_000_500));
+}
+
+#[test]
+fn credentials_store_enforces_koito_url_validation_and_partial_updates() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let store = CredentialsStore::for_db_path(&dir.path().join("listenlog.sqlite"));
+
+    assert!(validate_koito_base_url("http://169.254.169.254/latest").is_err());
+    assert!(validate_koito_base_url("http://[fe80::1]:8080").is_err());
+    assert!(validate_koito_base_url("https://koito.lan:4110").is_ok());
+
+    let bad_lb = SyncCredentialsUpdate {
+        source: SourceKind::Listenbrainz,
+        account: Some("alice".into()),
+        base_url: Some("https://evil.example".into()),
+        api_key: None,
+        api_secret: None,
+        session_key: None,
+        token: Some("tok".into()),
+    };
+    assert!(store.update(&bad_lb).is_err());
+
+    let ok_koito = SyncCredentialsUpdate {
+        source: SourceKind::Koito,
+        account: Some("colin".into()),
+        base_url: Some("https://koito.lan".into()),
+        api_key: None,
+        api_secret: None,
+        session_key: None,
+        token: Some("secret123".into()),
+    };
+    store.update(&ok_koito).expect("save koito");
+
+    // Partial update preserves base_url and clears token with empty string.
+    let clear_tok = SyncCredentialsUpdate {
+        source: SourceKind::Koito,
+        account: None,
+        base_url: None,
+        api_key: None,
+        api_secret: None,
+        session_key: None,
+        token: Some(String::new()),
+    };
+    store.update(&clear_tok).expect("clear token");
+    let loaded = store.load_effective().expect("load");
+    assert_eq!(loaded.koito.base_url.as_deref(), Some("https://koito.lan"));
+    assert!(loaded.koito.token.is_none());
 }

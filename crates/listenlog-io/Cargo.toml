@@ -11,16 +11,20 @@ keywords = ["zip", "music", "scrobble", "lastfm", "listenbrainz"]
 categories = ["multimedia::audio", "filesystem"]
 
 [dependencies]
-lastfm-api = { workspace = true, default-features = false, features = ["blocking", "native-tls"] }
-listenbrainz-api = { workspace = true, default-features = false, features = ["blocking", "native-tls"] }
+http.workspace = true
+lastfm-api = { workspace = true, default-features = false, features = ["async", "native-tls"] }
+listenbrainz-api = { workspace = true, default-features = false, features = ["async", "native-tls"] }
 listenlog-core.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
+toml.workspace = true
 walkdir.workspace = true
 zip.workspace = true
 
 [dev-dependencies]
-tempfile.workspace = true
+tokio = { workspace = true, features = ["rt", "macros"] }
 
 [lints]
 workspace = true

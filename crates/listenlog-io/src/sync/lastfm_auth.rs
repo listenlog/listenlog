@@ -1,4 +1,4 @@
-use lastfm_api::blocking::Client;
+use lastfm_api::Client;
 
 use crate::error::IoError;
 use crate::sync::lastfm::map_lastfm_err;
@@ -15,7 +15,7 @@ pub struct LastfmSession {
 }
 
 /// Step 1 of Last.fm desktop auth: calls `auth.getToken`.
-pub fn request_lastfm_auth_token(
+pub async fn request_lastfm_auth_token(
     base_url: &str,
     api_key: &str,
     api_secret: &str,
@@ -26,11 +26,11 @@ pub fn request_lastfm_auth_token(
         .user_agent(format!("listenlog/{}", listenlog_core::VERSION))
         .build()
         .map_err(map_lastfm_err)?;
-    client.auth_get_token().map_err(map_lastfm_err)
+    client.auth_get_token().await.map_err(map_lastfm_err)
 }
 
 /// Step 2 of Last.fm desktop auth: exchanges an approved `token` via `auth.getSession`.
-pub fn exchange_lastfm_session(
+pub async fn exchange_lastfm_session(
     base_url: &str,
     api_key: &str,
     api_secret: &str,
@@ -42,7 +42,10 @@ pub fn exchange_lastfm_session(
         .user_agent(format!("listenlog/{}", listenlog_core::VERSION))
         .build()
         .map_err(map_lastfm_err)?;
-    let sess = client.auth_get_session(token).map_err(map_lastfm_err)?;
+    let sess = client
+        .auth_get_session(token)
+        .await
+        .map_err(map_lastfm_err)?;
     Ok(LastfmSession {
         username: sess.username,
         session_key: sess.key,
