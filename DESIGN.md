@@ -40,7 +40,7 @@ ListenLog’s visual language across the **CLI**, **TUI**, and **Web Console** f
 - **Primitives**: `Base UI` (`@base-ui/react`) — unstyled accessible primitives (Dialog, Select, Switch, Slider, Tabs, Tooltip) themed with Tailwind CSS v4 tokens.
 - **Types**: Generated directly from `listenlog-core` via `ts-rs` (`web/src/generated/`).
 - **Shell & Navigation *(Phase 3a)***:
-  - Top bar includes a custom brand mark, 6 primary views (`Overview`, `History`, `Insights`, `Import & Sync`, `Deduplicate`, `Export`), keyboard shortcuts (`1`–`6`, `/`, `?`), `LOCAL / UTC` timestamp toggle, `Light / Dark` theme toggle, connection status LED, and live `Now Playing` indicator fed by `GET /api/v1/events` SSE.
+  - Top bar includes a custom brand mark, 5 primary views (`Overview`, `Insights`, `History`, `Import & Sync`, `Export`), a **Settings** gear button (`/settings`, housing General preferences, Deduplication, Database Health, About, and Notices), keyboard shortcuts (`1`–`6`, `/`, `?`), `LOCAL / UTC` timestamp toggle, `Light / Dark` theme toggle, connection status LED, and live `Now Playing` indicator fed by `GET /api/v1/events` SSE.
   - On non-loopback authenticated deployments, unauthenticated `401` responses present a Base UI token unlock dialog calling `POST /api/v1/auth/session` to set the `HttpOnly; SameSite=Strict` session cookie.
 
 ### Core Views *(Phase 3a)*

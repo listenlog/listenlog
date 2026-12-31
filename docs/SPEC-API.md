@@ -208,6 +208,7 @@ Regeneration gate: `cargo test -p listenlog-core --features ts export_bindings`.
 - `POST /api/v1/auth/session` — Body `AuthSessionRequest`; constant-time check against `LISTENLOG_API_TOKEN` (with basic rate-limit backoff on repeated `401`s) → `204 No Content` + `Set-Cookie: listenlog_session=...` (or `401`).
 - `DELETE /api/v1/auth/session` — Clears `listenlog_session` cookie → `204 No Content`.
 - `GET  /api/v1/health` — Exempt from auth; returns `200 HealthResponse` (`status` + `user_version`; counts included only when authenticated or on unauthenticated loopback) for Docker/K8s probes.
+- `GET  /api/v1/doctor` — Runs `PRAGMA integrity_check`, WAL size, schema version, orphaned enabled `raw_events`, and stale batch audit → `200 DoctorReport`.
 - `GET  /api/v1/stats` — Optional `?from=&to=&top=`; returns `200 LibraryStats` (including `total_ms_played`, `unique_artists`, `unique_tracks`, and `monthly_coverage` UTC `YYYY-MM` histogram).
 - `GET  /api/v1/insights` — Optional `?from=&to=&tz_offset_mins=`; returns `200 LibraryInsights` (7×24 circadian heatmap, 365-day calendar, streak summary, monthly discovery vs. repeat counts, session & skip telemetry, catalog concentration, and top-artist 12-month sparklines).
 - `GET  /api/v1/listens` — Keyset-paginated `200 ListensPage`:
@@ -227,6 +228,7 @@ Regeneration gate: `cargo test -p listenlog-core --features ts export_bindings`.
 - `GET  /api/v1/sync/status` — Returns `200 Vec<SyncStatusEntry>` (reads `sync_state` + configured state; never returns raw secrets).
 - `PUT  /api/v1/sync/credentials` — Body `SyncCredentialsUpdate` (`400` if `source` is non-syncable; `base_url` allowed ONLY for `koito`, validated as `http://` or `https://` and rejecting link-local/cloud metadata IPs `169.254.0.0/16`, `fe80::/10`, `fd00:ec2::254`); atomically updates `<db_dir>/credentials.toml` → `204 No Content`.
 - `POST /api/v1/sync/:source` — Optional body `SyncTriggerRequest` (never accepts `base_url`; ListenBrainz/Last.fm use hardcoded official origins, Koito uses saved `credentials.toml`/env `base_url`); runs async `listenlog-io` sync job → `202 Accepted` with `JobAccepted` (`400` if source unconfigured/non-syncable, `409` if sync for that source is already running).
+- `GET  /api/v1/dedupe/config` — Returns the currently saved `DedupeConfig` defaults from `db_meta` → `200 DedupeConfig`.
 - `POST /api/v1/dedupe/preview` & `POST /api/v1/dedupe/apply` — Body `DedupeRequest` → `200 DedupeReport`.
 - `GET  /api/v1/dedupe/overrides`, `POST /api/v1/dedupe/overrides` (`DedupeOverrideRequest` → `201`), `DELETE /api/v1/dedupe/overrides/:a/:b` (`204`).
 - `GET  /api/v1/exports/preview` — Same query params as `GET /api/v1/exports`; returns `200 ExportPreview` (`listens_count` + `estimated_bytes`) without generating the full archive.

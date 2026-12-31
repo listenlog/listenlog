@@ -1,8 +1,10 @@
 import type { ApiError } from "../generated/ApiError";
+import type { DedupeConfig } from "../generated/DedupeConfig";
 import type { DedupeOverrideEntry } from "../generated/DedupeOverrideEntry";
 import type { DedupeOverrideRequest } from "../generated/DedupeOverrideRequest";
 import type { DedupeReport } from "../generated/DedupeReport";
 import type { DedupeRequest } from "../generated/DedupeRequest";
+import type { DoctorReport } from "../generated/DoctorReport";
 import type { ExportArtifact } from "../generated/ExportArtifact";
 import type { ExportFormat } from "../generated/ExportFormat";
 import type { ExportJobResponse } from "../generated/ExportJobResponse";
@@ -61,6 +63,8 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   health: () => apiFetch<HealthResponse>("/api/v1/health"),
+  doctor: () => apiFetch<DoctorReport>("/api/v1/doctor"),
+  dedupeConfig: () => apiFetch<DedupeConfig>("/api/v1/dedupe/config"),
   stats: (params?: { from?: string; to?: string; top?: number }) => {
     const sp = new URLSearchParams();
     if (params?.from) sp.set("from", params.from);

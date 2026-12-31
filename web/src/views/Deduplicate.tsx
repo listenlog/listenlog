@@ -1,74 +1,75 @@
-import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { api, fmtNum } from "../api/client";
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, fmtNum, fmtTime } from "../api/client";
 import { DedupeDiagnostics } from "../components/DedupeDiagnostics";
+import {
+  DedupeProfileCards,
+  type DedupeFormState,
+} from "../components/DedupeProfileCards";
 import { ManualOverridesPanel } from "../components/ManualOverridesPanel";
 import { SourceBadge } from "../components/SourceBadge";
 import type { DedupeReport } from "../generated/DedupeReport";
-
-type PresetId = "strict" | "balanced" | "aggressive";
-
-const PRESETS: Record<
-  PresetId,
-  {
-    label: string;
-    windowSecs: number;
-    graceSecs: number;
-    sameSourceSecs: number;
-    coalesceSecs: number;
-    fuzzy: boolean;
-    fuzzyThreshold: number;
-  }
-> = {
-  strict: { label: "Strict", windowSecs: 60, graceSecs: 30, sameSourceSecs: 5, coalesceSecs: 0, fuzzy: false, fuzzyThreshold: 0.92 },
-  balanced: { label: "Balanced (Default)", windowSecs: 180, graceSecs: 60, sameSourceSecs: 5, coalesceSecs: 0, fuzzy: false, fuzzyThreshold: 0.88 },
-  aggressive: { label: "Aggressive + Fuzzy", windowSecs: 240, graceSecs: 90, sameSourceSecs: 5, coalesceSecs: 300, fuzzy: true, fuzzyThreshold: 0.88 },
-};
+import { usePrefs } from "../state/prefs";
 
 export function Deduplicate() {
   const qc = useQueryClient();
-  const [windowSecs, setWindowSecs] = useState(180);
-  const [graceSecs, setGraceSecs] = useState(60);
-  const [sameSourceSecs, setSameSourceSecs] = useState(5);
-  const [coalesceSecs, setCoalesceSecs] = useState(0);
-  const [fuzzy, setFuzzy] = useState(false);
-  const [fuzzyThreshold, setFuzzyThreshold] = useState(0.88);
-  const [saveDefaults, setSaveDefaults] = useState(false);
+  const { timeMode } = usePrefs();
+  const [form, setForm] = useState<DedupeFormState>({
+    windowSecs: 180,
+    graceSecs: 60,
+    sameSourceSecs: 5,
+    coalesceSecs: 0,
+    fuzzy: false,
+    fuzzyThreshold: 0.88,
+  });
+  const [hydrated, setHydrated] = useState(false);
+  const [saveDefaults, setSaveDefaults] = useState(true);
   const [report, setReport] = useState<DedupeReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
   const [splitNotice, setSplitNotice] = useState<string | null>(null);
 
-  function applyPreset(id: PresetId) {
-    const p = PRESETS[id];
-    setWindowSecs(p.windowSecs);
-    setGraceSecs(p.graceSecs);
-    setSameSourceSecs(p.sameSourceSecs);
-    setCoalesceSecs(p.coalesceSecs);
-    setFuzzy(p.fuzzy);
-    setFuzzyThreshold(p.fuzzyThreshold);
-  }
+  const savedCfg = useQuery({ queryKey: ["dedupe-config"], queryFn: api.dedupeConfig });
+  const health = useQuery({ queryKey: ["health"], queryFn: api.health });
+
+  useEffect(() => {
+    if (savedCfg.data && !hydrated) {
+      setForm({
+        windowSecs: savedCfg.data.window_secs,
+        graceSecs: savedCfg.data.grace_secs,
+        sameSourceSecs: savedCfg.data.same_source_secs,
+        coalesceSecs: savedCfg.data.coalesce_paused_secs,
+        fuzzy: savedCfg.data.fuzzy_enabled,
+        fuzzyThreshold: savedCfg.data.fuzzy_threshold,
+      });
+      setHydrated(true);
+    }
+  }, [savedCfg.data, hydrated]);
 
   async function run(apply: boolean) {
     setBusy(true);
     setErrMsg(null);
     setSplitNotice(null);
     const payload = {
-      window_secs: windowSecs,
-      grace_secs: graceSecs,
-      same_source_secs: sameSourceSecs,
-      coalesce_paused_secs: coalesceSecs,
-      fuzzy,
-      fuzzy_threshold: fuzzyThreshold,
+      window_secs: form.windowSecs,
+      grace_secs: form.graceSecs,
+      same_source_secs: form.sameSourceSecs,
+      coalesce_paused_secs: form.coalesceSecs,
+      fuzzy: form.fuzzy,
+      fuzzy_threshold: form.fuzzyThreshold,
       save_defaults: saveDefaults,
     };
     try {
       const res = apply ? await api.dedupeApply(payload) : await api.dedupePreview(payload);
       setReport(res);
       if (apply) {
-        await qc.invalidateQueries({ queryKey: ["stats"] });
-        await qc.invalidateQueries({ queryKey: ["insights"] });
-        await qc.invalidateQueries({ queryKey: ["listens"] });
+        await Promise.all([
+          qc.invalidateQueries({ queryKey: ["dedupe-config"] }),
+          qc.invalidateQueries({ queryKey: ["health"] }),
+          qc.invalidateQueries({ queryKey: ["stats"] }),
+          qc.invalidateQueries({ queryKey: ["insights"] }),
+          qc.invalidateQueries({ queryKey: ["listens"] }),
+        ]);
       }
     } catch (err) {
       setErrMsg(err instanceof Error ? err.message : "Deduplication failed");
@@ -82,83 +83,34 @@ export function Deduplicate() {
     const [a, b] = aRaw < bRaw ? [aRaw, bRaw] : [bRaw, aRaw];
     await api.createOverride({ raw_event_id_a: a, raw_event_id_b: b, action: "force_split" });
     await qc.invalidateQueries({ queryKey: ["overrides"] });
-    setSplitNotice(`Added force_split rule (#${a}, #${b}). Re-run Preview or Apply to update.`);
+    setSplitNotice(`Saved "Keep Separate" rule (#${a}, #${b}). Click Preview or Apply to refresh.`);
   }
+
+  const currentListens = health.data?.listen_count ?? null;
+  const deltaListens =
+    report && currentListens !== null ? report.canonical_listens - currentListens : null;
 
   return (
     <div className="flex flex-col gap-4">
-      <section className="p-4 panel flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <h2 className="section-label m-0">Deduplication Parameters</h2>
-          <div className="inline-flex">
-            {(Object.keys(PRESETS) as PresetId[]).map((id, idx) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => applyPreset(id)}
-                className={`px-2.5 py-1 text-xs border border-border bg-surface-alt text-muted hover:text-ink hover:border-accent cursor-pointer ${
-                  idx > 0 ? "-ml-px" : ""
-                }`}
-              >
-                {PRESETS[id].label}
-              </button>
-            ))}
-          </div>
+      <section className="p-5 panel flex flex-col gap-4">
+        <div>
+          <h2 className="section-label m-0">Deduplication &amp; Merge Rules</h2>
+          <p className="text-xs text-muted m-0 mt-1">
+            Raw source records are never modified or deleted. Preview any profile safely before
+            rebuilding your canonical listening history.
+          </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-          <label className="flex flex-col gap-1.5 p-2.5 bg-bg border border-border-subtle">
-            <div className="flex justify-between">
-              <span className="text-muted">Match Window</span>
-              <span className="tabular text-ink font-medium">{windowSecs}s</span>
-            </div>
-            <input type="range" min={15} max={600} step={15} value={windowSecs} onChange={(e) => setWindowSecs(Number(e.target.value))} />
-          </label>
-          <label className="flex flex-col gap-1.5 p-2.5 bg-bg border border-border-subtle">
-            <div className="flex justify-between">
-              <span className="text-muted">Interval Grace</span>
-              <span className="tabular text-ink font-medium">{graceSecs}s</span>
-            </div>
-            <input type="range" min={0} max={180} step={5} value={graceSecs} onChange={(e) => setGraceSecs(Number(e.target.value))} />
-          </label>
-          <label className="flex flex-col gap-1.5 p-2.5 bg-bg border border-border-subtle">
-            <div className="flex justify-between">
-              <span className="text-muted">Same-Source Guard</span>
-              <span className="tabular text-ink font-medium">{sameSourceSecs}s</span>
-            </div>
-            <input type="range" min={0} max={60} step={1} value={sameSourceSecs} onChange={(e) => setSameSourceSecs(Number(e.target.value))} />
-          </label>
-          <label className="flex flex-col gap-1.5 p-2.5 bg-bg border border-border-subtle">
-            <div className="flex justify-between">
-              <span className="text-muted">Coalesce Paused Gap</span>
-              <span className="tabular text-ink font-medium">{coalesceSecs}s</span>
-            </div>
-            <input type="range" min={0} max={600} step={30} value={coalesceSecs} onChange={(e) => setCoalesceSecs(Number(e.target.value))} />
-          </label>
-        </div>
+        <DedupeProfileCards state={form} onChange={setForm} />
 
-        <div className="flex flex-wrap items-center gap-4 text-sm">
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" checked={fuzzy} onChange={(e) => setFuzzy(e.target.checked)} />
-            <span>Fuzzy track matching</span>
-          </label>
-          {fuzzy && (
-            <label className="flex items-center gap-2 text-xs text-muted">
-              Threshold
-              <input
-                type="number"
-                step="0.01"
-                min="0.5"
-                max="1"
-                className="px-2.5 py-1 bg-bg border border-border text-ink tabular text-xs w-20"
-                value={fuzzyThreshold}
-                onChange={(e) => setFuzzyThreshold(Number(e.target.value))}
-              />
-            </label>
-          )}
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" checked={saveDefaults} onChange={(e) => setSaveDefaults(e.target.checked)} />
-            <span>Save as database defaults</span>
+        <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-border-subtle">
+          <label className="flex items-center gap-2 text-xs text-ink cursor-pointer">
+            <input
+              type="checkbox"
+              checked={saveDefaults}
+              onChange={(e) => setSaveDefaults(e.target.checked)}
+            />
+            <span>Remember these rules for future imports &amp; syncs</span>
           </label>
           <div className="flex-1" />
           <button
@@ -167,7 +119,7 @@ export function Deduplicate() {
             disabled={busy}
             onClick={() => void run(false)}
           >
-            {busy ? "Running..." : "Preview Dry-Run"}
+            {busy ? "Calculating..." : "Preview Impact"}
           </button>
           <button
             type="button"
@@ -175,60 +127,90 @@ export function Deduplicate() {
             disabled={busy}
             onClick={() => void run(true)}
           >
-            Apply Rebuild
+            Apply &amp; Rebuild
           </button>
         </div>
         {errMsg && <div className="text-xs text-err">{errMsg}</div>}
       </section>
 
       {report && (
-        <section className="p-4 panel flex flex-col gap-4">
-          <div className="flex justify-between items-center gap-2 flex-wrap">
-            <h2 className="section-label m-0">{report.dry_run ? "Preview Result" : "Applied Result"}</h2>
-            <span className="tabular text-xs text-ok">
-              {fmtNum(report.raw_events_scanned)} raw → {fmtNum(report.canonical_listens)} unique ({fmtNum(report.duplicates_merged)} merged)
-            </span>
+        <section className="p-5 panel flex flex-col gap-4">
+          <div className="p-3.5 bg-bg border border-border flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex flex-col gap-0.5">
+              <span className="section-label">
+                {report.dry_run ? "Dry-Run Preview (Not Yet Applied)" : "Rebuild Applied"}
+              </span>
+              <span className="tabular text-sm text-ink">
+                <strong>{fmtNum(report.raw_events_scanned)}</strong> raw events →{" "}
+                <strong>{fmtNum(report.canonical_listens)}</strong> unique listens (
+                <span className="text-ok">{fmtNum(report.duplicates_merged)} merged</span>)
+              </span>
+            </div>
+            {report.dry_run && deltaListens !== null && (
+              <span
+                className={`tabular text-xs px-2.5 py-1 border ${
+                  deltaListens === 0
+                    ? "border-border text-muted"
+                    : deltaListens < 0
+                      ? "border-ok text-ok bg-ok/10"
+                      : "border-warn text-warn bg-warn/10"
+                }`}
+              >
+                {deltaListens === 0
+                  ? "No change vs. current library"
+                  : `${deltaListens > 0 ? "+" : ""}${fmtNum(deltaListens)} listens vs. current`}
+              </span>
+            )}
           </div>
-          <DedupeDiagnostics reasonCounts={report.reason_counts} deltaHistogram={report.delta_histogram} />
-          {splitNotice && <div className="p-2.5 bg-bg border border-ok text-ok text-xs">{splitNotice}</div>}
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-xs tabular">
-              <thead>
-                <tr className="border-b border-border text-muted text-left">
-                  <th className="py-2 px-2">Artist</th>
-                  <th className="py-2 px-2">Track</th>
-                  <th className="py-2 px-2">Primary</th>
-                  <th className="py-2 px-2">Merged</th>
-                  <th className="py-2 px-2">Reason</th>
-                  <th className="py-2 px-2 text-right">Offset</th>
-                  <th className="py-2 px-2 text-right" />
-                </tr>
-              </thead>
-              <tbody>
+
+          <DedupeDiagnostics
+            reasonCounts={report.reason_counts}
+            deltaHistogram={report.delta_histogram}
+          />
+
+          {splitNotice && (
+            <div className="p-2.5 bg-bg border border-ok text-ok text-xs">{splitNotice}</div>
+          )}
+
+          {report.samples.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <div className="section-label">Sample Merged Pairs ({report.samples.length})</div>
+              <div className="flex flex-col divide-y divide-border-subtle border border-border bg-bg">
                 {report.samples.map((s, i) => (
-                  <tr key={i} className="border-b border-border-subtle">
-                    <td className="py-2 px-2 text-ink">{s.artist}</td>
-                    <td className="py-2 px-2 text-ink">{s.track}</td>
-                    <td className="py-2 px-2"><SourceBadge source={s.primary_source} mode="detail" /></td>
-                    <td className="py-2 px-2"><SourceBadge source={s.merged_source} mode="detail" /></td>
-                    <td className="py-2 px-2 text-muted">{s.match_reason}</td>
-                    <td className="py-2 px-2 text-right">{s.delta_secs}s</td>
-                    <td className="py-2 px-2 text-right">
-                      {s.primary_raw_id > 0 && s.merged_raw_id > 0 && (
-                        <button
-                          type="button"
-                          className="px-2 py-0.5 text-xs border border-warn text-warn hover:bg-warn/10 cursor-pointer"
-                          onClick={() => void handleQuickSplit(s.primary_raw_id, s.merged_raw_id)}
-                        >
-                          Split
-                        </button>
-                      )}
-                    </td>
-                  </tr>
+                  <div
+                    key={i}
+                    className="px-3 py-2.5 flex items-center justify-between gap-3 flex-wrap text-xs"
+                  >
+                    <div className="flex flex-col gap-1 min-w-0">
+                      <div className="text-sm text-ink font-medium truncate">
+                        {s.track} <span className="text-muted font-normal">— {s.artist}</span>
+                      </div>
+                      <div className="flex items-center gap-2 flex-wrap tabular text-muted">
+                        <SourceBadge source={s.primary_source} mode="detail" />
+                        <span>{fmtTime(s.primary_started_at_utc, timeMode)}</span>
+                        <span>↔</span>
+                        <SourceBadge source={s.merged_source} mode="detail" />
+                        <span>{fmtTime(s.merged_started_at_utc, timeMode)}</span>
+                        <span className="text-accent">
+                          Δ {s.delta_secs >= 0 ? `+${s.delta_secs}` : s.delta_secs}s ·{" "}
+                          {s.match_reason}
+                        </span>
+                      </div>
+                    </div>
+                    {s.primary_raw_id > 0 && s.merged_raw_id > 0 && (
+                      <button
+                        type="button"
+                        className="px-2.5 py-1 text-xs border border-warn text-warn hover:bg-warn/10 cursor-pointer shrink-0"
+                        onClick={() => void handleQuickSplit(s.primary_raw_id, s.merged_raw_id)}
+                      >
+                        Keep Separate
+                      </button>
+                    )}
+                  </div>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </div>
+            </div>
+          )}
         </section>
       )}
 

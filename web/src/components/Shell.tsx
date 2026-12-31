@@ -13,11 +13,10 @@ import { ShortcutHelp } from "./ShortcutHelp";
 
 const NAV_ITEMS = [
   { to: "/", label: "Overview", key: "1" },
-  { to: "/history", label: "History", key: "2" },
-  { to: "/insights", label: "Insights", key: "3" },
+  { to: "/insights", label: "Insights", key: "2" },
+  { to: "/history", label: "History", key: "3" },
   { to: "/import", label: "Import & Sync", key: "4" },
-  { to: "/deduplicate", label: "Deduplicate", key: "5" },
-  { to: "/export", label: "Export", key: "6" },
+  { to: "/export", label: "Export", key: "5" },
 ] as const;
 
 export function Shell() {
@@ -68,6 +67,11 @@ export function Shell() {
       if (e.key === "?") {
         e.preventDefault();
         setHelpOpen((v) => !v);
+        return;
+      }
+      if (e.key === "6") {
+        e.preventDefault();
+        void navigate({ to: "/settings" });
         return;
       }
       const match = NAV_ITEMS.find((item) => item.key === e.key);
@@ -171,6 +175,33 @@ export function Shell() {
           >
             {theme === "dark" ? "Light" : "Dark"}
           </Button>
+
+          <Link
+            to="/settings"
+            aria-label="Settings"
+            title="Settings (6)"
+            className="inline-flex items-center justify-center p-1.5 border border-border bg-surface-alt text-muted hover:text-ink hover:border-accent transition-colors"
+            activeProps={{
+              className:
+                "inline-flex items-center justify-center p-1.5 border border-accent bg-accent/15 text-accent",
+            }}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              className="w-4 h-4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="3" />
+              <path
+                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 .92-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51.92H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </Link>
 
           <Button
             className="tabular px-2 py-1 text-xs border border-border bg-surface-alt text-muted hover:text-ink hover:border-accent cursor-pointer"

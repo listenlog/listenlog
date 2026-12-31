@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{Query, State};
-use listenlog_core::dto::LibraryInsights;
+use listenlog_core::DedupeConfig;
+use listenlog_core::dto::{DoctorReport, LibraryInsights};
 use listenlog_core::exporters::parse_date_bound;
 use serde::Deserialize;
 
@@ -36,4 +37,27 @@ pub async fn get_insights(
         .run(move |store| store.query_insights(from_utc, to_utc, tz_offset_mins))
         .await?;
     Ok(Json(insights))
+}
+
+/// `GET /api/v1/dedupe/config` — returns currently saved deduplication defaults from `db_meta`.
+pub async fn get_dedupe_config(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<DedupeConfig>, ServerError> {
+    let cfg = state
+        .read_pool
+        .run(|store| store.read_dedupe_config())
+        .await?;
+    Ok(Json(cfg))
+}
+
+/// `GET /api/v1/doctor` — runs SQLite integrity, WAL size, orphan, and stale batch audit.
+pub async fn get_doctor(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<DoctorReport>, ServerError> {
+    let db_path = state.config.db_path.clone();
+    let report = state
+        .read_pool
+        .run(move |store| store.run_doctor(Some(&db_path)))
+        .await?;
+    Ok(Json(report))
 }

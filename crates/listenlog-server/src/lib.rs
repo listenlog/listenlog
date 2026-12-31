@@ -125,6 +125,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             post(auth::create_session).delete(auth::delete_session),
         )
         .route("/health", get(routes_core::get_health))
+        .route("/doctor", get(routes_insights::get_doctor))
         .route("/stats", get(routes_core::get_stats))
         .route("/insights", get(routes_insights::get_insights))
         .route("/listens", get(routes_core::get_listens))
@@ -140,6 +141,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/sync/status", get(routes_sync::get_sync_status))
         .route("/sync/credentials", put(routes_sync::put_sync_credentials))
         .route("/sync/{source}", post(routes_sync::post_sync_source))
+        .route("/dedupe/config", get(routes_insights::get_dedupe_config))
         .route("/dedupe/preview", post(routes_core::post_dedupe_preview))
         .route("/dedupe/apply", post(routes_core::post_dedupe_apply))
         .route(

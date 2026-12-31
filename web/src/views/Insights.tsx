@@ -10,10 +10,12 @@ import {
 } from "../components/InsightsCharts";
 import { SkeletonLine } from "../components/Skeleton";
 import { TimeRangeBar, resolveTimeRange, type TimePreset } from "../components/TimeRangeBar";
+import { asTimePreset, usePrefs } from "../state/prefs";
 
 export function Insights() {
   const navigate = useNavigate();
-  const [preset, setPreset] = useState<TimePreset>("all");
+  const { defaultRange } = usePrefs();
+  const [preset, setPreset] = useState<TimePreset>(() => asTimePreset(defaultRange));
   const range = useMemo(() => resolveTimeRange(preset), [preset]);
   const tzOffsetMins = useMemo(() => -new Date().getTimezoneOffset(), []);
 

@@ -2,11 +2,11 @@ import { Dialog } from "@base-ui/react/dialog";
 
 const SHORTCUTS: Array<{ keys: string[]; label: string }> = [
   { keys: ["1"], label: "Overview" },
-  { keys: ["2"], label: "History" },
-  { keys: ["3"], label: "Insights" },
+  { keys: ["2"], label: "Insights" },
+  { keys: ["3"], label: "History" },
   { keys: ["4"], label: "Import & Sync" },
-  { keys: ["5"], label: "Deduplicate" },
-  { keys: ["6"], label: "Export" },
+  { keys: ["5"], label: "Export" },
+  { keys: ["6"], label: "Settings" },
   { keys: ["/"], label: "Focus History search" },
   { keys: ["Esc"], label: "Close drawer or dialog" },
   { keys: ["?"], label: "Toggle this shortcuts panel" },

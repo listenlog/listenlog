@@ -1,11 +1,11 @@
 import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
 import { Shell } from "./components/Shell";
-import { Deduplicate } from "./views/Deduplicate";
 import { Export } from "./views/Export";
 import { History } from "./views/History";
 import { ImportSync } from "./views/ImportSync";
 import { Insights } from "./views/Insights";
 import { Overview } from "./views/Overview";
+import { Settings } from "./views/Settings";
 
 const rootRoute = createRootRoute({ component: Shell });
 
@@ -14,30 +14,30 @@ const indexRoute = createRoute({
   path: "/",
   component: Overview,
 });
-const historyRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/history",
-  component: History,
-});
 const insightsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/insights",
   component: Insights,
+});
+const historyRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/history",
+  component: History,
 });
 const importRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/import",
   component: ImportSync,
 });
-const deduplicateRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/deduplicate",
-  component: Deduplicate,
-});
 const exportRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/export",
   component: Export,
+});
+const settingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/settings",
+  component: () => <Settings defaultSection="general" />,
 });
 
 // Legacy path aliases so bookmarks continue to work cleanly.
@@ -51,21 +51,27 @@ const legacyIngestRoute = createRoute({
   path: "/ingest",
   component: ImportSync,
 });
+const legacyDeduplicateRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/deduplicate",
+  component: () => <Settings defaultSection="deduplication" />,
+});
 const legacyDedupeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/dedupe",
-  component: Deduplicate,
+  component: () => <Settings defaultSection="deduplication" />,
 });
 
 const routeTree = rootRoute.addChildren([
   indexRoute,
-  historyRoute,
   insightsRoute,
+  historyRoute,
   importRoute,
-  deduplicateRoute,
   exportRoute,
+  settingsRoute,
   legacyLogRoute,
   legacyIngestRoute,
+  legacyDeduplicateRoute,
   legacyDedupeRoute,
 ]);
 

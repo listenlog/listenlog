@@ -7,6 +7,7 @@ import { SkeletonLine } from "../components/Skeleton";
 import { SourceBadge, sourceColorVar } from "../components/SourceBadge";
 import { TimeRangeBar, resolveTimeRange, type TimePreset } from "../components/TimeRangeBar";
 import type { SourceKind } from "../generated/SourceKind";
+import { asTimePreset, usePrefs } from "../state/prefs";
 
 interface RolledSource {
   key: string;
@@ -17,7 +18,8 @@ interface RolledSource {
 
 export function Overview() {
   const navigate = useNavigate();
-  const [preset, setPreset] = useState<TimePreset>("all");
+  const { defaultRange } = usePrefs();
+  const [preset, setPreset] = useState<TimePreset>(() => asTimePreset(defaultRange));
   const range = useMemo(() => resolveTimeRange(preset), [preset]);
 
   const allStats = useQuery({
