@@ -182,6 +182,12 @@ impl ProgressSink for IndicatifCockpit {
             ProgressEvent::Warning { origin, message } => {
                 tracing::warn!(origin = %origin, "{message}");
             }
+            ProgressEvent::JobCompleted { summary } => {
+                self.ensure_bars(&mut state).active.set_message(summary);
+            }
+            ProgressEvent::JobFailed { error } => {
+                tracing::error!(error = %error, "background job failed");
+            }
         }
     }
 }

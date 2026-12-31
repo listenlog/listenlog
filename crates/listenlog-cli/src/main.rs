@@ -59,6 +59,7 @@ fn run(cli: Cli, interrupted: Arc<AtomicBool>) -> Result<(), CliError> {
         Command::Query(ref args) => commands::query_doctor::run_query(&ctx, args),
         Command::Doctor => commands::query_doctor::run_doctor(&ctx),
         Command::Tui => run_tui_dispatch(&ctx),
+        Command::Serve(ref args) => commands::serve::run_serve(&ctx, args),
     }
 }
 

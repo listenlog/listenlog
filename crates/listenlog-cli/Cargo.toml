@@ -15,8 +15,10 @@ name = "listenlog"
 path = "src/main.rs"
 
 [features]
-default = ["tui"]
+default = ["tui", "server"]
 tui = ["dep:ratatui", "dep:crossterm"]
+server = ["dep:listenlog-server"]
+embed-ui = ["listenlog-server?/embed-ui"]
 
 [dependencies]
 clap.workspace = true
@@ -27,11 +29,13 @@ dotenvy.workspace = true
 indicatif.workspace = true
 listenlog-core.workspace = true
 listenlog-io.workspace = true
+listenlog-server = { workspace = true, optional = true }
 listenlog-store-sqlite.workspace = true
 ratatui = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+tokio = { workspace = true, features = ["rt", "time"] }
 tracing.workspace = true
 tracing-appender.workspace = true
 tracing-subscriber.workspace = true

@@ -61,6 +61,10 @@ pub fn run_import(ctx: &RunContext, args: &ImportArgs) -> Result<(), CliError> {
                         )?;
                         batches.push(report);
                     } else {
+                        let earliest_utc =
+                            parsed.outcome.events.iter().map(|e| e.started_at_utc).min();
+                        let latest_utc =
+                            parsed.outcome.events.iter().map(|e| e.started_at_utc).max();
                         let warning_count = parsed.outcome.warnings.len() as u64;
                         batches.push(ImportBatchReport {
                             batch_id: None,
@@ -78,6 +82,8 @@ pub fn run_import(ctx: &RunContext, args: &ImportArgs) -> Result<(), CliError> {
                                 .collect(),
                             status: "dry_run".to_string(),
                             error: None,
+                            earliest_utc,
+                            latest_utc,
                         });
                     }
                 }
@@ -101,6 +107,8 @@ pub fn run_import(ctx: &RunContext, args: &ImportArgs) -> Result<(), CliError> {
                         warnings: Vec::new(),
                         status: "failed".to_string(),
                         error: Some(msg),
+                        earliest_utc: None,
+                        latest_utc: None,
                     });
                 }
                 if args.fail_fast {

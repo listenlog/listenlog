@@ -36,7 +36,7 @@ pub fn run_sync(ctx: &RunContext, args: &SyncArgs) -> Result<(), CliError> {
         None => None,
     };
 
-    let mut store = SqliteStore::open(&ctx.db_path)?;
+    let store = SqliteStore::open(&ctx.db_path)?;
     let source = service.source_kind();
     let account = service.account_key();
 
@@ -67,7 +67,15 @@ pub fn run_sync(ctx: &RunContext, args: &SyncArgs) -> Result<(), CliError> {
         "starting remote sync"
     );
 
-    let report = run_remote_sync(
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|err| CliError::Runtime(format!("failed starting async runtime: {err}")))?;
+
+    let mut store = store;
+    let batch_id = store.begin_sync_batch(source, &account)?;
+    let store_cell = std::cell::RefCell::new(store);
+    let sync_res = rt.block_on(run_remote_sync(
         &service,
         initial_cursor,
         options,
@@ -79,11 +87,24 @@ pub fn run_sync(ctx: &RunContext, args: &SyncArgs) -> Result<(), CliError> {
                 backfill_to_ts_utc: cursor.backfill_to_ts_utc,
                 backfill_complete: cursor.backfill_complete,
             };
-            store
-                .commit_sync_page(source, &account, events, skipped, warnings, &state)
-                .map_err(|err| IoError::Api(format!("SQLite checkpoint failed: {err}")))
+            let res = store_cell
+                .borrow_mut()
+                .commit_sync_page_into_batch(
+                    Some(batch_id),
+                    source,
+                    &account,
+                    &events,
+                    skipped,
+                    &warnings,
+                    &state,
+                )
+                .map_err(|err| IoError::Api(format!("SQLite checkpoint failed: {err}")));
+            async move { res }
         },
-    )?;
+    ));
+    let mut store = store_cell.into_inner();
+    let _ = store.finish_sync_batch(batch_id, sync_res.is_ok());
+    let report = sync_res?;
 
     let dedupe = if !args.no_dedupe {
         let cfg = store.read_dedupe_config()?;
@@ -178,13 +199,6 @@ fn build_service(args: &SyncArgs) -> Result<SyncService, CliError> {
                         "Last.fm sync requires --api-key or LASTFM_API_KEY".to_string(),
                     )
                 })?;
-            let api_secret = args.api_secret.clone().filter(|s| !s.trim().is_empty());
-            let session_key = args.session_key.clone().filter(|s| !s.trim().is_empty());
-            if session_key.is_some() && api_secret.is_none() {
-                return Err(CliError::Validation(
-                    "LASTFM_SESSION_KEY / --session-key also requires LASTFM_API_SECRET / --api-secret for request signing".to_string(),
-                ));
-            }
             let api_secret = args.api_secret.clone().filter(|s| !s.trim().is_empty());
             let session_key = args.session_key.clone().filter(|s| !s.trim().is_empty());
             if session_key.is_some() && api_secret.is_none() {

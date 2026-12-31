@@ -3,6 +3,7 @@ pub mod dedupe;
 pub mod export_stats;
 pub mod import;
 pub mod query_doctor;
+pub mod serve;
 pub mod sync;
 
 use std::path::PathBuf;

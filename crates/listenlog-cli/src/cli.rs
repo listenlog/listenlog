@@ -52,6 +52,8 @@ pub enum Command {
     Doctor,
     /// Launch the interactive terminal UI
     Tui,
+    /// Launch the self-hosted HTTP/SSE server, live scrobbler, and CAD Web Console
+    Serve(crate::commands::serve::ServeArgs),
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
