@@ -130,7 +130,7 @@ export function ExportPresetCard({
           </span>
         </div>
         <p className="text-xs text-muted m-0">{preset.desc}</p>
-        <div className="tabular text-xs text-muted/90 bg-bg border border-border-subtle px-2.5 py-1.5">
+        <div className="tabular text-xs text-muted bg-bg border border-border-subtle px-2.5 py-1.5">
           {preset.spec}
         </div>
       </div>

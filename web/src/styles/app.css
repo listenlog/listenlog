@@ -1,6 +1,12 @@
 @import "tailwindcss";
 
 @theme {
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.45;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.5;
+  --text-base: 1rem;
+  --text-base--line-height: 1.55;
   --color-bg: var(--ll-bg);
   --color-surface: var(--ll-surface);
   --color-surface-alt: var(--ll-surface-alt);
@@ -22,13 +28,13 @@
 
 :root {
   --ll-bg: #0b0d11;
-  --ll-surface: #11151b;
-  --ll-surface-alt: #171c25;
-  --ll-border: #262e3d;
-  --ll-border-subtle: #1c222e;
-  --ll-ink: #f1f5f9;
-  --ll-muted: #9ca3af;
-  --ll-accent: #38bdf8;
+  --ll-surface: #12161d;
+  --ll-surface-alt: #1a202c;
+  --ll-border: #333e52;
+  --ll-border-subtle: #242c3b;
+  --ll-ink: #f8fafc;
+  --ll-muted: #b8c2d1;
+  --ll-accent: #56ccf2;
   --ll-ok: #34d399;
   --ll-warn: #fbbf24;
   --ll-err: #f87171;
@@ -37,8 +43,8 @@
   --ll-src-lastfm: #fb923c;
   --ll-src-lb: #fbbf24;
   --ll-src-koito: #a78bfa;
-  --ll-src-scrobble: #38bdf8;
-  --ll-panel-highlight: rgba(255, 255, 255, 0.035);
+  --ll-src-scrobble: #56ccf2;
+  --ll-panel-highlight: rgba(255, 255, 255, 0.045);
   color-scheme: dark;
 }
 
@@ -46,21 +52,21 @@
   --ll-bg: #f4f3ef;
   --ll-surface: #fcfbf8;
   --ll-surface-alt: #eae8e1;
-  --ll-border: #cbc6ba;
-  --ll-border-subtle: #dedad0;
-  --ll-ink: #111318;
-  --ll-muted: #4b5260;
-  --ll-accent: #0f52ba;
+  --ll-border: #b8b2a5;
+  --ll-border-subtle: #d5d0c5;
+  --ll-ink: #090d14;
+  --ll-muted: #374151;
+  --ll-accent: #0c4a9e;
   --ll-ok: #046c4e;
   --ll-warn: #8c4a08;
   --ll-err: #b42318;
   --ll-src-spotify: #047857;
   --ll-src-yt: #be123c;
   --ll-src-lastfm: #c2410c;
-  --ll-src-lb: #a16207;
+  --ll-src-lb: #92400e;
   --ll-src-koito: #6d28d9;
-  --ll-src-scrobble: #0369a1;
-  --ll-panel-highlight: rgba(255, 255, 255, 0.7);
+  --ll-src-scrobble: #0c4a9e;
+  --ll-panel-highlight: rgba(255, 255, 255, 0.75);
   color-scheme: light;
 }
 
@@ -72,8 +78,8 @@
     background-color: var(--ll-bg);
     color: var(--ll-ink);
     font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
-    font-size: 14px;
-    line-height: 1.5;
+    font-size: 15px;
+    line-height: 1.55;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -96,9 +102,9 @@
 }
 
 .section-label {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ll-muted);
 }

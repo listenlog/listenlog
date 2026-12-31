@@ -72,7 +72,7 @@ export function ImportGroupCard({
   return (
     <div
       className={`bg-bg border border-border flex flex-col text-sm transition-opacity ${
-        !g.enabled ? "opacity-60" : ""
+        !g.enabled ? "opacity-80" : ""
       }`}
       style={{ borderLeftWidth: "3px", borderLeftColor: accentColor }}
     >
