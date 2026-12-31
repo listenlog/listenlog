@@ -6,6 +6,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-30
+
+### Added
+- **Embedded Web Console & HTTP/SSE Server (`listenlog serve`, `listenlog-server`)**:
+  - Single-binary `axum` server with `rust-embed` (`embed-ui`), dedicated SQLite writer thread + concurrent read-only pool, SSE job progress & live `NOW PLAYING` broadcast streams, and dual-mode auth (loopback CSRF guard or `LISTENLOG_API_TOKEN` Bearer + `HttpOnly` cookie).
+  - Opt-in ListenBrainz-compatible live scrobbler endpoint (`/1/submit-listens`, `/1/validate-token`) with debounced deduplication.
+  - Full WCAG 2 AA Dark & Drafting-Paper Light themes, self-hosted IBM Plex Sans & Mono typography, and keyboard shortcuts (`1`–`6`, `/`, `?`).
+- **Native Desktop App (`crates/listenlog-desktop`, Tauri v2)**:
+  - Dual-mode desktop app: runs an embedded local `listenlog-server` out of the box (Local Library mode) or connects to a self-hosted remote ListenLog server (Remote Server mode).
+- **Behavioral Analytics (`Insights` view & `GET /api/v1/insights`)**:
+  - 7×24 Circadian Listening Matrix (local timezone), full-width Activity Calendar with 365-day & per-year selector, Discovery vs. Repeat rate chart, listening session/streak/skip KPIs, catalog concentration, and Top Artist Trajectories sparklines.
+  - Universal `TimeRangeBar` with presets (`All Time`, `1Y`, `90D`, `30D`), year pills, and **Custom** `From → To` date range picker.
+- **Multi-Account Service Connections & In-App Last.fm Browser Auth**:
+  - Connect multiple accounts per service (e.g., multiple Last.fm accounts or Koito instances) with optional labels, independent sync cursors/locks, and two-step connection removal.
+  - Built-in 2-step Last.fm browser authorization (`POST /api/v1/sync/lastfm/auth/{start,finish}`) that saves `api_key`, `api_secret`, and `session_key` directly to `0600` `credentials.toml` without requiring CLI access.
+- **Async Export Jobs, Raw Pre-Dedupe Service Exports & Canonical Round-Trip**:
+  - Live export preview (`GET /api/v1/exports/preview`), async background export jobs with artifact cache (`<db_dir>/exports/`), raw pre-dedupe service exports, and canonical ListenLog CSV/JSON round-trip parsers.
+- **Reversible Import Ledger & Settings Hub**:
+  - Soft-disable / re-enable import batches (`PUT /api/v1/imports/batches/toggle`) or permanently purge batches with automatic dedupe rebuild (`POST /api/v1/imports/batches/delete`), plus retained upload downloads.
+  - Dedicated `Settings` hub with General preferences, Deduplication workbench, Database Health (`GET /api/v1/doctor`), About, and Trademark Notices.
+- **Release & Container Infrastructure**:
+  - Multi-arch `Dockerfile` (`linux/amd64`, `linux/arm64`) and GitHub/Gitea CI & Release workflows (`.github/workflows/ci.yml`, `.github/workflows/release.yml`).
+
+### Fixed
+- Eliminated $O(N \times M)$ SQLite subquery scans via `CROSS JOIN` and optimized fuzzy deduplication to $O(N)$ active-window pruning with read-pool dry-run previews.
+- Replaced Tailwind v4 `color-mix()` opacity utilities and Level 4 media range queries with explicit RGBA tokens and standard `min-width`/`max-width` queries for full macOS 12 WKWebView / Safari 15+ compatibility.
+
 ## [0.3.0] - 2026-12-29
 
 ### Added

@@ -43,8 +43,8 @@ Goal: Measure real-world dedupe residuals, add opt-in fuzzy matching + durable o
 - [x] `listenlog tui` (`ratatui`): full-DB searchable `Plays`, `Tracks`, `Artists`, `Overview`, and `[d]` Dedupe Manager (`LL-16`)
 - [ ] Optional `--include-podcasts` support for Spotify Extended (deferred P3: `LL-17`)
 
-## Phase 3a — Server, Live Scrobbler & Core CAD Web Console (`v0.4.0`)
-Goal: Always-on self-hosted hub and flight-instrument web console MVP ([ADR 0008](decisions/0008-server-architecture-and-security-model.md)).
+## Phase 3a — Server, Live Scrobbler, Web Console & Desktop App (`v0.4.0` — Complete)
+Goal: Always-on self-hosted hub, embedded Web Console, and dual-mode Tauri v2 Desktop App ([ADR 0008](decisions/0008-server-architecture-and-security-model.md)).
 - **`listenlog-store-sqlite` & `listenlog-io`**:
   - `ConnectionProfile` (`CliBulk = -16000`, `ServerWriter = -4000`, `ServerReader = -2000`), `SqliteStore::open_read_only`, keyset-paginated listen/export queries, and `0002_phase3a_indexes.sql`
   - Refactor `listenlog-io` remote API sync (`lastfm-api` / `listenbrainz-api`) to async `reqwest`

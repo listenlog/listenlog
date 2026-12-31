@@ -12,7 +12,7 @@ members = [
 exclude = ["crates/listenlog-desktop"]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.90"
 license = "MIT OR Apache-2.0"
@@ -26,10 +26,10 @@ unwrap_used = "deny"
 expect_used = "deny"
 
 [workspace.dependencies]
-listenlog-core = { version = "0.3.0", path = "crates/listenlog-core" }
-listenlog-store-sqlite = { version = "0.3.0", path = "crates/listenlog-store-sqlite" }
-listenlog-io = { version = "0.3.0", path = "crates/listenlog-io" }
-listenlog-server = { version = "0.3.0", path = "crates/listenlog-server" }
+listenlog-core = { version = "0.4.0", path = "crates/listenlog-core" }
+listenlog-store-sqlite = { version = "0.4.0", path = "crates/listenlog-store-sqlite" }
+listenlog-io = { version = "0.4.0", path = "crates/listenlog-io" }
+listenlog-server = { version = "0.4.0", path = "crates/listenlog-server" }
 lastfm-api = { version = "0.1.0", path = "crates/lastfm-api" }
 listenbrainz-api = { version = "0.1.0", path = "crates/listenbrainz-api" }
 
